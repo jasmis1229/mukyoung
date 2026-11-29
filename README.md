@@ -22,9 +22,15 @@ WASD 이동 · Shift 달리기 · Space 회피 · 좌클릭/J 공격 · Q 결정
 2. 메뉴 대신 배치 실행: `Unity.exe -batchmode -projectPath unity -executeMethod MukSetup.RunAndBuild`
 3. 결과: `unity/Build/Mukyoung.exe` · 자동 플레이 검사: `Mukyoung.exe -autoplay -shotdir shots`
 
+## 웹 빌드 (브라우저 플레이)
+```powershell
+Unity.exe -batchmode -buildTarget WebGL -projectPath unity -executeMethod MukWebBuild.Build -websetup
+```
+결과는 `Documents\Mukyoung\web_build` → `publish.ps1 -Web`이 `docs/play/`로 복사. GitHub는 파일 하나 100MB 제한이라 데이터 파일(현재 약 99MB)을 확인할 것.
+
 ## 업데이트하는 법 (작업 PC)
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\publish.ps1 -Message "v0.8: 무엇을 바꿨는지"
+powershell -ExecutionPolicy Bypass -File tools\publish.ps1 -Web -Message "v0.8: 무엇을 바꿨는지"
 ```
 Unity 프로젝트·도구·사이트 그림을 복사하고 커밋·푸시합니다. 개발 일지 내용은 `docs/devlog.html`에 버전을 하나 추가하면 됩니다.
 
