@@ -16,9 +16,14 @@ public class GameUI : MonoBehaviour
 
     void Start()
     {
+        // 웹(WebGL)에선 PC 글꼴을 못 쓰므로 게임에 넣은 Noto Sans KR(OFL)을, 윈도우에선 맑은 고딕을 빌려 씀
+#if UNITY_WEBGL && !UNITY_EDITOR
+        font = Resources.Load<Font>("Fonts/NotoSansKR"); brushFont = font;
+#else
         font = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "맑은 고딕", "Gulim", "Arial" }, 32);
         // 제목용 붓글씨체: 윈도우 한글 '궁서'(없으면 바탕 → 맑은 고딕)
         brushFont = Font.CreateDynamicFontFromOSFont(new[] { "Gungsuh", "궁서", "GungsuhChe", "Batang", "바탕", "Malgun Gothic" }, 64);
+#endif
         white = Texture2D.whiteTexture;
         Texture2D L(string n) => Resources.Load<Texture2D>("UI/" + n);
         tPanel = L("ui_panel"); tBtn = L("ui_btn"); tBtnHover = L("ui_btn_hover"); tBar = L("ui_bar"); tToast = L("ui_toast");

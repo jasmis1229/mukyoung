@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 
@@ -12,8 +13,22 @@ public static class MukWebBuild
         {
             if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.WebGL)
                 EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.WebGL, BuildTarget.WebGL);
+            // 웹 전용 텍스처 크기: 그림(UI)은 2048, 나머지(캐릭터·소품·바닥)는 1024, 압축
+            int n = 0;
+            foreach (var g in AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets" }))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(g);
+                if (!(AssetImporter.GetAtPath(path) is TextureImporter ti)) continue;
+                int max = path.StartsWith("Assets/UI") || path.Contains("/Resources/UI") ? 2048 : 1024;
+                var ps = ti.GetPlatformTextureSettings("WebGL");
+                if (ps.overridden && ps.maxTextureSize == max && ps.textureCompression == TextureImporterCompression.Compressed) continue;
+                ps.overridden = true; ps.maxTextureSize = max; ps.format = TextureImporterFormat.Automatic; ps.textureCompression = TextureImporterCompression.Compressed;
+                ti.SetPlatformTextureSettings(ps); ti.SaveAndReimport(); n++;
+            }
+            Debug.Log("WEBBUILD tex overrides " + n);
+            if (System.Environment.GetCommandLineArgs().Contains("-websetup")) MukSetup.SetupForWeb();   // 씬 다시 만들기(소품 텍스처 꺼내기 포함)
             PlayerSettings.productName = "Mukyoung";
-            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Brotli;
+            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;   // Brotli는 압축만 30분 넘게 걸려서 Gzip(조금 더 큼)
             PlayerSettings.WebGL.decompressionFallback = true;      // 깃허브 페이지는 Content-Encoding 헤더를 못 붙임
             PlayerSettings.WebGL.dataCaching = true;
             PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly;

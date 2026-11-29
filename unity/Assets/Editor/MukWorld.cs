@@ -542,6 +542,7 @@ public static class MukWorld
         {
             Texture bc = null; var src = go.GetComponentInChildren<Renderer>().sharedMaterial;
             if (src) foreach (var p in src.GetTexturePropertyNames()) { var t = src.GetTexture(p); var lp = p.ToLowerInvariant(); if (t && (lp.Contains("basecolor") || lp.Contains("maintex"))) { bc = t; break; } }
+            if (bc) bc = PropTex(name, bc);   // v0.7g: GLB 안 텍스처(압축 안 된 2K, 개당 20MB)를 PNG로 꺼내 압축 텍스처로 — 빌드 크기 크게 줄임(웹 버전용)
             m = MukSetup.Toon($"Assets/Materials/Prop_{name}.mat", bc, new Color(0.92f, 0.9f, 0.92f), new Color(0.55f, 0.55f, 0.68f), 1.4f);
             propMats[name] = m;
         }
@@ -557,6 +558,33 @@ public static class MukWorld
             var bx = col.AddComponent<BoxCollider>(); bx.size = new Vector3(Mathf.Min(b.size.x, colMax), b.size.y, Mathf.Min(b.size.z, colMax)) * 0.85f;
         }
         return go;
+    }
+
+    // GLB에 들어 있는 기본색 텍스처를 PNG 파일로 한 번 꺼내 두고(그 뒤로는 재사용), 일반 텍스처처럼 압축해서 쓴다.
+    // glTFast가 만든 텍스처는 압축 없는 RGBA라 소품 하나가 20MB였음(웹 빌드 데이터 210MB의 대부분).
+    static Texture PropTex(string name, Texture src)
+    {
+        string p = $"{Env}/Korean/Tex/{name}_bc.png";
+        if (!File.Exists(p))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(p));
+            var rt = RenderTexture.GetTemporary(src.width, src.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            Graphics.Blit(src, rt);
+            var prev = RenderTexture.active; RenderTexture.active = rt;
+            var t2 = new Texture2D(src.width, src.height, TextureFormat.RGBA32, false);
+            t2.ReadPixels(new Rect(0, 0, src.width, src.height), 0, 0); t2.Apply();
+            RenderTexture.active = prev; RenderTexture.ReleaseTemporary(rt);
+            File.WriteAllBytes(p, t2.EncodeToPNG()); Object.DestroyImmediate(t2);
+            AssetDatabase.ImportAsset(p);
+            MukSetup.L($"prop tex extracted {name} {src.width}x{src.height}");
+        }
+        var ti = (TextureImporter)AssetImporter.GetAtPath(p);
+        if (ti && (ti.maxTextureSize != 2048 || ti.textureCompression != TextureImporterCompression.Compressed))
+        {
+            ti.maxTextureSize = 2048; ti.textureCompression = TextureImporterCompression.Compressed; ti.sRGBTexture = true; ti.mipmapEnabled = true;
+            ti.SaveAndReimport();
+        }
+        return AssetDatabase.LoadAssetAtPath<Texture2D>(p) ?? src;
     }
 
     static readonly Dictionary<Color, Material> neon = new Dictionary<Color, Material>();

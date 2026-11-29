@@ -18,6 +18,7 @@ public static class MukSetup
     public static void Run() { Guard(() => { DoSetup(); EditorApplication.Exit(0); }); }
     public static void RunAndBuild() { Guard(() => { DoSetup(); DoBuild(); }); }
     public static void Build() { Guard(DoBuild); }
+    public static void SetupForWeb() => DoSetup();   // 웹 빌드 전에 씬만 다시 만들기(MukWebBuild에서 호출)
 
     static void Guard(Action a)
     {

@@ -17,8 +17,9 @@ if ($Web -and (Test-Path "$M\web_build\index.html")) { robocopy "$M\web_build" "
 $d = Get-Date -Format 'yyyy-MM-dd'
 Get-ChildItem "$R\docs\*.html" | % { (Get-Content $_.FullName -Raw -Encoding UTF8) -replace '<!--UPDATED-->[^<·]*', "<!--UPDATED-->$d " | Set-Content $_.FullName -Encoding UTF8 -NoNewline }
 # 6) 100MB 넘는 파일 검사(깃허브 거부)
-$big = Get-ChildItem $R -Recurse -File | ? { $_.FullName -notmatch '\\.git\\' -and $_.Length -gt 95MB }
+$big = Get-ChildItem $R -Recurse -File | ? { $_.FullName -notmatch '\\.git\\' -and $_.Length -gt 99MB }
 if ($big) { "TOO BIG:"; $big | % { "  $($_.FullName) $([int]($_.Length/1MB))MB" }; exit 1 }
 $mf = "$env:TEMP\muk_commit_msg.txt"; [IO.File]::WriteAllText($mf, $Message, (New-Object Text.UTF8Encoding $false)); git add -A; git commit -q -F $mf; if (-not $NoPush) { git push -q origin main; "pushed" }
+
 
 

@@ -16,7 +16,11 @@ public class Sign : MonoBehaviour
     {
         if (!font)
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            font = Resources.Load<Font>("Fonts/NotoSansKR");   // 웹: 게임에 넣은 글꼴
+#else
             font = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "맑은 고딕", "Yu Gothic", "Meiryo", "MS Gothic", "Arial" }, 64);
+#endif
             mat = new Material(Resources.Load<Material>("Muk/Text"));
             Font.textureRebuilt += f => { if (f == font && mat) mat.mainTexture = font.material.mainTexture; };
         }
