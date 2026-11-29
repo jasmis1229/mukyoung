@@ -1,0 +1,57 @@
+﻿<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>개발 일지 · 묵영 개발 기록</title><meta name="description" content="1인 3D 액션 RPG 「묵영(墨影)」을 AI와 함께 기획·설계·개발하는 기록">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;800&family=Noto+Serif+KR:wght@700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css"></head><body>
+<div class="nav"><div class="in"><a class="logo" href="index.html">墨影 <span>묵영</span></a><a class="l" href="index.html">소개</a><a class="l" href="world.html">기획·세계관</a><a class="l on" href="devlog.html">개발 일지</a><a class="l" href="pipeline.html">제작 방식</a><a class="l" href="lessons.html">배운 것</a><a class="l" href="credits.html">출처·라이선스</a><a class="l" href="https://github.com/jasmis1229/mukyoung">GitHub ↗</a></div></div>
+
+<div class="wrap"><h2 style="margin-top:44px"><span class="k">DEVLOG</span>개발 일지</h2>
+<p class="lead">매 버전마다 "사람이 직접 해 보고 준 피드백 → 원인 찾기 → 고치기 → 자동 플레이 봇과 스크린샷으로 확인"을 반복했어요.</p>
+
+<div class="ver"><div class="date">11/26 ~ 11/27</div><h3>기획 · 웹 프로토타입 v0.1 ~ v0.5 (three.js)</h3>
+<ul class="clean"><li>세계관 설정서, 프롤로그 9장면 설계, 개발 계획 작성.</li>
+<li>브라우저에서 바로 돌아가는 플레이 초안: 무료 VRoid 캐릭터·Meshy 커뮤니티 오니·Kenney 건물(CC0)로 시작.</li>
+<li>v0.5에서 Tripo로 만든 우리 캐릭터(주인공·빙의체·오니·작은 묵영·재들개)로 교체, 색 규칙(붉은 침식 / 청록 묵영) 적용.</li>
+<li>한계: 웹 아티팩트 파일 크기 제한, 모델을 base64로 싸서 올려야 하는 우회, 맵 퀄리티 → <b>Unity로 전환 결정</b>.</li></ul></div>
+
+<div class="ver"><div class="date">11/28</div><h3>Unity 전환 · 캐릭터 디자인 확정 · 아트 파이프라인</h3>
+<ul class="clean"><li>사용자가 그린 설정화 3장(주인공·묵영·오니) → 3D 제작용 턴어라운드 → Tripo 멀티뷰 3D → 리토폴로지 → 리깅.</li>
+<li>Unity 6.6 + URP 프로젝트를 <b>전부 스크립트로 재생성</b>하는 구조(씬·머티리얼·애니메이터·빌드를 코드가 만든다).</li>
+<li>Blender 휴대용판을 헤드리스로 돌려 모델 측정·수정·렌더 확인.</li></ul></div>
+
+<div class="ver"><div class="date">11/29 오전</div><h3>프롤로그 Unity v0.6</h3>
+<div class="grid g3"><figure class=""><img loading="lazy" src="img/v06_store.jpg" alt="v0.6 편의점"><figcaption>v0.6 편의점</figcaption></figure><figure class=""><img loading="lazy" src="img/v06_chase.jpg" alt="v0.6 도망"><figcaption>v0.6 도망</figcaption></figure><figure class=""><img loading="lazy" src="img/v06_boss.jpg" alt="v0.6 보스"><figcaption>v0.6 보스</figcaption></figure></div>
+<ul class="clean"><li>프롤로그 9장면 전체를 Unity로: 대화·조사·도망·빙의·3연격과 Q/E/R·보스 패턴 4개·체크포인트·세이브.</li>
+<li>직접 만든 툰 셰이더(3단 셀 + 반전 헐 외곽선), 주인공 머리를 '파츠 방식'으로 고해상도화.</li>
+<li><b>자동 플레이 봇</b>: 키 입력과 같은 경로로 타이틀→엔딩, 장면마다 촬영, 막히면 기록.</li>
+<li>고친 것 예: 오니·주인공이 하얀 실루엣 → 툰 셰이더 보조광 합계에 상한이 없어서 가로등 옆에서 9배 밝기.</li></ul></div>
+
+<div class="ver"><div class="date">11/29 오후</div><h3>v0.7 — 첫 피드백 반영</h3>
+<div class="grid g3"><figure class=""><img loading="lazy" src="img/v07_store_talk.jpg" alt="v0.7 할머니와 대화"><figcaption>v0.7 할머니와 대화</figcaption></figure><figure class=""><img loading="lazy" src="img/v07_chase.jpg" alt="v0.7 골목 소품"><figcaption>v0.7 골목 소품</figcaption></figure><figure class=""><img loading="lazy" src="img/v07b_intro1.jpg" alt="오프닝 컷씬 (40년 전 침식)"><figcaption>오프닝 컷씬 (40년 전 침식)</figcaption></figure></div>
+<table><tr><th>피드백</th><th>한 일</th></tr>
+<tr><td>움직임이 어색함</td><td>Quaternius 범용 애니메이션(CC0)으로 교체. Tripo A자세·Quaternius -Z 방향 문제를 bindpose 복원과 180° 보정으로 해결</td></tr>
+<tr><td>빙의체 머리가 떠 있음</td><td>Blender에서 머리를 목에 맞춰 붙이고 뼈 가중치</td></tr>
+<tr><td>보스가 작음</td><td>3.2m → 5.5m, 공격 범위·카메라 조정</td></tr>
+<tr><td>효과음이 게임 같지 않음</td><td>CC0 음원 13묶음으로 효과음 42개 + 배경음 3곡</td></tr>
+<tr><td>세계관 소개가 없음</td><td>그림 6장 + 내레이션 오프닝 컷씬</td></tr></table></div>
+
+<div class="ver"><div class="date">11/30 새벽</div><h3>v0.7c — 퀄리티 끌어올리기</h3>
+<div class="grid g3"><figure class=""><img loading="lazy" src="img/prop_kr_bldg_d_0.jpg" alt="Tripo 상가 건물"><figcaption>Tripo 상가 건물</figcaption></figure><figure class=""><img loading="lazy" src="img/prop_kr_shelf_0.jpg" alt="편의점 진열대"><figcaption>편의점 진열대</figcaption></figure><figure class=""><img loading="lazy" src="img/prop_kr_torii_0.jpg" alt="도리이"><figcaption>도리이</figcaption></figure></div>
+<ul class="clean"><li>참고 영상(Tripo로 배경 만들기)을 따라 <b>한국 상가 건물 5종, 편의점 집기, 사당·도리이, 골목 소품</b>을 Tripo로 생성 → Blender로 가볍게(3~8만 면) → 배치.</li>
+<li>Poly Haven(CC0) 아스팔트·보도블록 텍스처, 타이틀·대화창 새 디자인, 빙의체 머리 텍스처 다시 입히기, 보스 난이도 조정.</li></ul></div>
+
+<div class="ver"><div class="date">11/30 아침</div><h3>v0.7d ~ v0.7f — 디테일과 필살기</h3>
+<div class="ba"><figure class=""><img loading="lazy" src="img/now_ult_charge.jpg" alt="<b>묵영파</b> — 원신식 짧은 클로즈업 + 충전"><figcaption><b>묵영파</b> — 원신식 짧은 클로즈업 + 충전</figcaption></figure><figure class=""><img loading="lazy" src="img/now_ult_beam.jpg" alt="Blender로 직접 만든 발사 동작 + 셰이더 광선"><figcaption>Blender로 직접 만든 발사 동작 + 셰이더 광선</figcaption></figure></div>
+<table><tr><th>피드백</th><th>원인 → 한 일</th></tr>
+<tr><td>컷씬에 아직 안 만난 주인공·묵영이 같이 나옴</td><td>컷씬 6장 전부 다시 확인 → 해당 그림 교체·잘라내기. "사당 전에는 둘을 같이 보이지 않는다" 규칙으로 기록</td></tr>
+<tr><td>빙의체 목이 옆으로 꺾임</td><td>정지 자세는 정상, <b>대기 동작이 머리 뼈를 35~40° 돌림</b>(수치로 확인) → 애니메이션 뒤 목·머리를 가슴 기준 정면으로</td></tr>
+<tr><td>머리가 떠 보임 → 목이 나무 기둥 같음</td><td>원통 → 사람 목 모양(타원 단면, 승모근처럼 퍼짐, V자 주름) → 머리 1.8cm 뒤로, 턱 밑까지 메움</td></tr>
+<tr><td>R 필살기 '본모습'은 프롤로그엔 너무 이른 연출</td><td>에네르기파형 광선 '묵영파': 80.lv 애니메 광선 분석을 참고한 3겹 원통 + 흐르는 노이즈 셰이더, 시간 0.05배 클로즈업</td></tr>
+<tr><td>발사 동작이 부자연스러움</td><td>Tripo AI 글→동작 2번 시도(팔을 앞으로 못 내밈) → Blender에서 2관절 IK로 키 9개짜리 전신 동작 직접 제작</td></tr>
+<tr><td>보스 처치 후 빛 연출, 침식 장면 카메라</td><td>카메라가 빛을 옆에서 따라가 묵영에게 스며드는 순간까지 / 경보 장면 카메라를 낮춰 재들개가 보이게</td></tr></table>
+<figure class=""><img loading="lazy" src="img/poss_neck.jpg" alt="빙의체 목 — 게임 셰이더로 정면·35°·70°·반대쪽 확인"><figcaption>빙의체 목 — 게임 셰이더로 정면·35°·70°·반대쪽 확인</figcaption></figure></div>
+
+<h2><span class="k">NEXT</span>다음에 할 것</h2>
+<ul class="clean"><li>필살기 전용 효과음, 발사 동작 다듬기</li><li>머리카락·갈기 흔들림(스프링 본)</li><li>배포용 글꼴(Noto Sans KR) — 웹 버전 한글 표시</li><li>1부 설계: 연도시 상업지구, 개척 사무소</li></ul>
+</div>
+<footer>묵영(墨影) 개발 기록 · 만들어 보고 있는 중인 개인 프로젝트예요 · 최종 갱신 <!--UPDATED-->2026-11-30 · <a href="https://github.com/jasmis1229/mukyoung">저장소</a></footer>
+</body></html>

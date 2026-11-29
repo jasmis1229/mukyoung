@@ -1,0 +1,36 @@
+﻿<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>제작 방식 · 묵영 개발 기록</title><meta name="description" content="1인 3D 액션 RPG 「묵영(墨影)」을 AI와 함께 기획·설계·개발하는 기록">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;800&family=Noto+Serif+KR:wght@700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css"></head><body>
+<div class="nav"><div class="in"><a class="logo" href="index.html">墨影 <span>묵영</span></a><a class="l" href="index.html">소개</a><a class="l" href="world.html">기획·세계관</a><a class="l" href="devlog.html">개발 일지</a><a class="l on" href="pipeline.html">제작 방식</a><a class="l" href="lessons.html">배운 것</a><a class="l" href="credits.html">출처·라이선스</a><a class="l" href="https://github.com/jasmis1229/mukyoung">GitHub ↗</a></div></div>
+
+<div class="wrap"><h2 style="margin-top:44px"><span class="k">PIPELINE</span>제작 방식</h2>
+<p class="lead">사람은 방향을 정하고 직접 플레이해 피드백을 주고, AI(Claude)는 조사·설계·코드·에셋 가공·테스트를 맡아요. 프로젝트 규칙은 네 가지: <b>정보 없이 코딩 금지 · 무조건 동의 금지 · 테스트만으로 완료 금지 · 같은 실수 반복 금지</b>.</p>
+<h3>아트 → 3D → 게임</h3>
+<div class="flow"><span>설정화 (사람)</span><i>→</i><span>Gemini로 3D 제작용 시트·컷 일러스트</span><i>→</i><span>Tripo Studio 3D 생성·리토폴로지·리깅</span><i>→</i><span>Blender 헤드리스 스크립트로 붙이기·줄이기·검수 렌더</span><i>→</i><span>Unity 스크립트가 임포트·씬 생성</span></div>
+<div class="grid g3">
+<div class="card"><h4>캐릭터</h4>몸은 Tripo 리깅 모델, 얼굴·머리는 '부분별 생성'으로 따로 만들어 Blender에서 합침. 빙의체 머리(가면+갈기)와 목도 Blender에서 만들어 붙임.</div>
+<div class="card"><h4>배경</h4>Tripo 텍스트→3D로 한국 상가·편의점 집기·사당. 1.2만 면까지 줄이면 구멍이 나서 3~8만 면 유지. 도로는 Poly Haven(CC0) 사진 텍스처.</div>
+<div class="card"><h4>동작</h4>Quaternius 범용 애니메이션(CC0)을 휴머노이드로 재사용 + 필살기처럼 없는 동작은 Blender에서 IK 계산으로 직접 키 잡기.</div></div>
+<h3>코드가 게임을 다시 만든다</h3>
+<p>씬을 손으로 편집하지 않아요. <code>MukSetup.cs</code>(URP·임포트·툰 머티리얼·애니메이터·빌드)와 <code>MukWorld.cs</code>(프롤로그 맵·캐릭터 배치)가 매번 처음부터 씬을 만들어요. 그래서 원격에서 파일만 바꿔 넣고 빌드해도 결과가 늘 같아요.</p>
+<h3>원격 작업 한 바퀴</h3>
+<div class="flow"><span>고친 파일을 새 폴더로 PC에 전달</span><i>→</i><span>예전 사본이 아닌지 검사</span><i>→</i><span>셋업 + 빌드</span><i>→</i><span>자동 플레이 봇</span><i>→</i><span>스크린샷을 직접 열어 보고 판단</span></div>
+<pre>cycle2.ps1 -Inbox v48 -Tag v48 -Check @('Player.cs|bool clip = Has')
+  → files ok → BUILD_Succeeded 512MB → AP_ULT start / fire → AP_DONE deaths=0</pre>
+<h3>자동 플레이 봇으로 검사</h3>
+<ul class="clean"><li><code>-autoplay</code>: 순간이동 없이 <b>키 입력과 같은 경로</b>로 타이틀부터 엔딩까지. 장면·대사·전투 8초마다·필살기 단계마다 촬영, 막히면 <code>AP_STUCK</code>.</li>
+<li><code>-apnaive</code>: 회피를 안 하는 서툰 플레이어 — 난이도·부활 확인.</li>
+<li><code>test_save.ps1</code>: 새로 시작 → 중간 종료 → 이어하기 3단계.</li>
+<li>에디터 미리보기(<code>MukAnimPreview</code>): 동작별 자세를 찍고 팔 근육값·머리 각도를 숫자로 남김.</li>
+<li>하지만 <b>봇 통과만으로 끝내지 않음</b> — 찾은 문제 대부분은 스크린샷을 직접 열어 봐서 나왔어요.</li></ul>
+<h3>쓰는 도구</h3>
+<table><tr><th>분야</th><th>도구</th></tr>
+<tr><td>엔진</td><td>Unity 6.6 · URP 17.6 · Input System · glTFast</td></tr>
+<tr><td>3D</td><td>Tripo Studio(3D 생성·리깅) · Blender 5.3(헤드리스 파이썬)</td></tr>
+<tr><td>그림</td><td>Google Gemini · Tripo 이미지 생성</td></tr>
+<tr><td>AI 작업자</td><td>Claude — 원격으로 PC의 Unity·Blender·브라우저를 조작</td></tr>
+<tr><td>무료 에셋</td><td>Quaternius · Kenney · Poly Haven · OpenGameArt CC0 음원</td></tr></table>
+</div>
+<footer>묵영(墨影) 개발 기록 · 만들어 보고 있는 중인 개인 프로젝트예요 · 최종 갱신 <!--UPDATED-->2026-11-30 · <a href="https://github.com/jasmis1229/mukyoung">저장소</a></footer>
+</body></html>
