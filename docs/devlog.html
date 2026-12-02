@@ -55,8 +55,19 @@
 <li><b>브라우저에서 바로 플레이</b>: Unity WebGL 빌드. 처음엔 데이터가 210MB라 GitHub 파일 한도(100MB)를 넘었음 → 원인은 Tripo 소품 GLB 안의 압축 안 된 2K 텍스처(개당 20MB × 17개). PNG로 꺼내 압축 텍스처로 바꾸고 웹은 1024로 → <b>99MB</b>(윈도우 빌드도 512MB → 308MB).</li>
 <li>웹에서는 PC 글꼴을 쓸 수 없어서 Noto Sans KR(OFL)을 게임에 넣음(윈도우판은 그대로 맑은 고딕).</li></ul></div>
 
+<div class="ver"><div class="date">12/2 오전</div><h3>v0.7g — 보스전 끼임·검은 화면, 묵영파 전용 효과음</h3>
+<p>외출 중에 노트북으로 "1~2시간 안에 끝낼 업데이트"를 맡긴 회차. 자동 플레이 봇 기록에 남아 있던 보스전 문제부터 원인을 찾았어요.</p>
+<div class="ba"><figure class=""><img loading="lazy" src="img/v07g_black_before.jpg" alt="전: 결정 무리에 25초 끼임 + 카메라가 결정 속으로 들어가 화면이 검게"><figcaption>전: 결정 무리에 25초 끼임 + 카메라가 결정 속으로 들어가 화면이 검게</figcaption></figure><figure class=""><img loading="lazy" src="img/v07g_after.jpg" alt="후: 같은 자리 전투 — 끼임 0, 검은 화면 0"><figcaption>후: 같은 자리 전투 — 끼임 0, 검은 화면 0</figcaption></figure></div>
+<table><tr><th>문제</th><th>원인 → 한 일</th></tr>
+<tr><td>보스전에서 한 자리에 25초 끼임(봇 기록 AP_STUCK 5번)</td><td>에디터에서 그 좌표 주변 물체를 모두 뽑아 봄 → 침식 결정 무리의 <b>뾰족한 볼록 메시 충돌체</b> 여러 개가 쐐기처럼 맞물림 → 둥근 캡슐 충돌체로(부딪혀도 미끄러져 빠짐). 봇도 1.5초 못 움직이면 옆으로 비켜 걷게</td></tr>
+<tr><td>끼였을 때 화면이 거의 검게 가려짐</td><td>카메라가 결정을 일부러 통과하게 해 둔 탓에 결정 <b>속</b>으로 들어감(외곽선 셰이더의 안쪽 면이 화면을 덮음) → 원하는 카메라 자리가 결정과 겹칠 때만 그 앞까지 당김</td></tr>
+<tr><td>보스전 화면 앞을 큰 청록색 판이 가림</td><td>보스전이 벌어지는 구간(z -14 ~ -45)에 놓인 상점 차양 두 개가 높은 보스전 카메라 눈높이 → 그 둘만 뺌</td></tr>
+<tr><td>묵영파 발사 때 가끔 카메라가 어깨에 붙어 광선이 화면을 덮음</td><td>길을 가로질러 쏘거나 오니가 바로 뒤에 있으면 좌우 38° 자리가 다 막힘 → 38°·20°·정면 뒤·65°, 위에서 내려다보는 각도까지 후보로 보고 가장 멀리 빠지는 자리. 건물 벽에 바짝 붙어 쏴서 어디로도 2.5m가 안 나오면 <b>길 가운데 쪽 옆에서 광선을 가로로 보는 고정 구도</b>(시험용 실행 옵션 <code>-apfixcam</code>으로 강제해서 확인)</td></tr>
+<tr><td>필살기 소리가 일반 스킬 소리 재활용</td><td>전용 효과음 3개를 코드로 합성: <b>모으기</b>(음높이·필터가 올라가는 riser), <b>발사</b>(저음 붐·고음 크랙·하강 스윕을 같은 순간에), <b>광선 유지</b>(화면 광선의 맥동 13Hz에 맞춘 루프, 광선 굵기에 따라 볼륨)</td></tr></table>
+<div class="ba"><figure class=""><img loading="lazy" src="img/v07g_fixcam.jpg" alt="벽에 붙어 쏠 때의 옆 고정 구도"><figcaption>벽에 붙어 쏠 때의 옆 고정 구도</figcaption></figure><figure class=""><img loading="lazy" src="img/v07g_ult_sfx.png" alt="묵영파 효과음 3개의 파형·스펙트로그램(모으기 / 발사 / 광선 유지)"><figcaption>묵영파 효과음 3개의 파형·스펙트로그램(모으기 / 발사 / 광선 유지)</figcaption></figure></div></div>
+
 <h2><span class="k">NEXT</span>다음에 할 것</h2>
-<ul class="clean"><li>필살기 전용 효과음, 발사 동작 다듬기</li><li>머리카락·갈기 흔들림(스프링 본)</li><li>웹 빌드 크기 여유 늘리기(지금 99MB로 한도에 거의 닿음 — Brotli 압축·메시 압축)</li><li>1부 설계: 연도시 상업지구, 개척 사무소</li></ul>
+<ul class="clean"><li>묵영파 발사 동작 다듬기, 효과음 실제로 들어 보고 조정</li><li>머리카락·갈기 흔들림(스프링 본)</li><li>웹 빌드 크기 여유 늘리기(지금 99MB로 한도에 거의 닿음 — Brotli 압축·메시 압축)</li><li>1부 설계: 연도시 상업지구, 개척 사무소</li></ul>
 </div>
-<footer>묵영(墨影) 개발 기록 · 만들어 보고 있는 중인 개인 프로젝트예요 · 최종 갱신 <!--UPDATED-->2026-11-30 · <a href="https://github.com/jasmis1229/mukyoung">저장소</a></footer>
+<footer>묵영(墨影) 개발 기록 · 만들어 보고 있는 중인 개인 프로젝트예요 · 최종 갱신 <!--UPDATED-->2026-12-02 · <a href="https://github.com/jasmis1229/mukyoung">저장소</a></footer>
 </body></html>

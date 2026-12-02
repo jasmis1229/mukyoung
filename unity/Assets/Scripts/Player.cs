@@ -307,7 +307,10 @@ public class Player : MonoBehaviour
         if (Game.I) Game.I.Letterbox(true);
         FX.Slow(0.05f);
         UltStage = 1; ultNameT = 1.3f;
-        Sfx.Play("possess", 0.9f, 0.75f); Sfx.Play("skill_q", 0.5f, 0.6f);
+        // v0.7g: 묵영파 전용 효과음(모으기→발사→광선 유지). 음원이 없으면 예전 소리 조합
+        bool ultSfx = Sfx.Has("ult_charge") && Sfx.Has("ult_fire") && Sfx.Has("ult_beam");
+        if (ultSfx) { Sfx.Play("ult_charge", 0.95f); Sfx.Play("possess", 0.3f, 0.75f); }
+        else { Sfx.Play("possess", 0.9f, 0.75f); Sfx.Play("skill_q", 0.5f, 0.6f); }
 
         // 연출 오브젝트
         var root = new GameObject("Ult_Mukyoungpa").transform;
@@ -350,22 +353,43 @@ public class Player : MonoBehaviour
         }
 
         // ---- 2) 발사: 카메라는 어깨 뒤로, 시간 정상 ----
+        bool fireCine = false, forceFixCam = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-apfixcam") >= 0;
         // 광선이 화면을 비스듬히 가로지르게: 뒤에서 38° 옆, 조금 위, 7m
         if (cr)
         {
             // 좌우 중 벽에 덜 막히는 쪽으로(골목 벽에 붙어 있으면 카메라가 당겨져 광선이 화면을 덮음)
-            Vector3 pv = transform.position + Vector3.up * cr.pivotH; float bestD = -1, bestYaw = transform.eulerAngles.y + 38f;
-            foreach (float sgn in new[] { camSide, -camSide })
+            // v0.7g: 길을 가로질러 쏘면(벽을 등짐) 좌우 38°가 모두 막혀 카메라가 어깨에 붙고 광선이 화면을 덮었음
+            // → 38°·20°·0° 순서로 보고, 그래도 4.5m가 안 나오면 위에서 내려다보는 각도(35°)까지 후보에 넣어 가장 멀리 빠지는 자리
+            Vector3 pv = transform.position + Vector3.up * cr.pivotH; float bestD = -1, bestYaw = transform.eulerAngles.y + 38f, bestPitch = 14f;
+            string firstHit = "-";
+            float FreeDist(float yw, float pt) { Vector3 bk = Quaternion.Euler(pt, yw, 0) * Vector3.back; if (Physics.SphereCast(pv, 0.25f, bk, out var hh, 7f, LayerMask.GetMask("Default"), QueryTriggerInteraction.Ignore)) { if (firstHit == "-") firstHit = hh.collider.name; return hh.distance; } return 7f; }
+            foreach (float pt in new[] { 14f, 35f })
             {
-                float yw = transform.eulerAngles.y + 38f * sgn; Vector3 bk = Quaternion.Euler(14f, yw, 0) * Vector3.back;
-                float dd = Physics.SphereCast(pv, 0.25f, bk, out var hh, 7f, LayerMask.GetMask("Default"), QueryTriggerInteraction.Ignore) ? hh.distance : 7f;
-                if (dd > bestD + 0.5f) { bestD = dd; bestYaw = yw; }
+                if (pt > 14f && bestD >= 4.5f) break;
+                // 마지막 후보 ±65°: 바로 뒤에 오니 같은 큰 몸이 붙어 있으면 옆에서 광선을 가로로 보는 구도
+                foreach (float off in new[] { 38f * camSide, -38f * camSide, 20f * camSide, -20f * camSide, 0f, 65f * camSide, -65f * camSide })
+                {
+                    float yw = transform.eulerAngles.y + off, dd = FreeDist(yw, pt);
+                    if (dd > bestD + 0.5f) { bestD = dd; bestYaw = yw; bestPitch = pt; }
+                }
             }
-            cr.EndCine(); cr.SnapBehind(transform.eulerAngles.y); cr.yaw = bestYaw; cr.pitch = 14f; cr.wantDist = 7f;
+            cr.EndCine(); cr.SnapBehind(transform.eulerAngles.y); cr.yaw = bestYaw; cr.pitch = bestPitch; cr.wantDist = 7f;
+            // 건물 벽에 바짝 붙어 쏘면 어느 방향으로도 2.5m가 안 나옴(카메라가 건물 속으로) → 길 가운데 쪽 옆에서 광선을 가로로 보는 고정 카메라
+            if (bestD < 2.5f || forceFixCam)   // -apfixcam: 이 구도를 자동 플레이로 확인하는 시험용
+            {
+                Vector3 toMid = Mathf.Abs(transform.position.x) > 1.5f ? new Vector3(-Mathf.Sign(transform.position.x), 0, 0) : right;
+                Vector3 side = Vector3.Dot(toMid, right) >= 0 ? right : -right;   // 광선과 직각, 길 가운데 쪽
+                Vector3 cpos = transform.position + side * 5.5f - fwd * 2.5f + Vector3.up * 2.6f;
+                if (Physics.Linecast(pv, cpos, out var lh, LayerMask.GetMask("Default"), QueryTriggerInteraction.Ignore)) cpos = Vector3.Lerp(pv, lh.point, 0.85f);
+                fireCine = true; cr.Cine(cpos, transform.position + fwd * 5f + Vector3.up * 1.3f, 55f);
+            }
+            Debug.Log($"ULT_CAM fixed={fireCine} free={bestD:F1} yawOff={Mathf.DeltaAngle(transform.eulerAngles.y, bestYaw):F0} pitch={bestPitch:F0} firstHit={firstHit}");
         }
         FX.Slow(1f); an.updateMode = prevMode;
         UltStage = 2;
-        Sfx.Play("big", 1f, 0.9f); Sfx.Play("skill_e", 0.8f, 0.6f);
+        AudioSource beamSnd = null;
+        if (ultSfx) { Sfx.Play("ult_fire", 1f); Sfx.Play("big", 0.45f, 0.9f); beamSnd = Sfx.LoopAt("ult_beam", 0.5f); if (beamSnd) Object.Destroy(beamSnd, 2.6f); }   // 도중에 끊겨도 소리가 남지 않게 안전 삭제
+        else { Sfx.Play("big", 1f, 0.9f); Sfx.Play("skill_e", 0.8f, 0.6f); }
         FX.Flash(0.55f, new Color(0.6f, 1f, 0.95f)); FX.Shake(0.9f);
         FX.Ring(transform.position, FX.Teal, 7, 0.6f);
         var beam = new GameObject("Beam").transform; beam.SetParent(root, false);
@@ -392,6 +416,7 @@ public class Player : MonoBehaviour
             light.transform.position = o; light.intensity = 14 * w;
             mid.transform.position = o + fwd * len * 0.5f; mid.intensity = 6 * w;
             if (t > DUR) foreach (var m in new[] { mCore, mOuter }) m.SetFloat("_Cut", (t - DUR) / 0.35f);
+            if (beamSnd) { beamSnd.volume = 0.5f * Mathf.Clamp01(w); beamSnd.pitch = 1f + 0.03f * Mathf.Sin(t * 13); }
             // 불꽃·먼지
             if (w > 0.3f)
             {
@@ -399,7 +424,7 @@ public class Player : MonoBehaviour
                 FX.Emit(new Vector3(o.x, 0.15f, o.z) + fwd * Random.Range(0.5f, len) + right * Random.Range(-1.5f, 1.5f), Vector3.up * 1.6f + right * Random.Range(-2f, 2f), 0.7f, FX.Ash, 0.35f, false);
                 FX.Emit(transform.position + Vector3.up * 0.1f + Random.insideUnitSphere * 0.4f, -fwd * 4f + Random.insideUnitSphere * 2f, 0.5f, FX.Ash, 0.4f, false);
                 CamRig.I.shake = Mathf.Max(CamRig.I.shake, 0.22f);
-                rumble -= Time.deltaTime; if (rumble <= 0) { rumble = 0.28f; Sfx.Play("skill_q", 0.35f, 0.55f); }
+                if (!beamSnd) { rumble -= Time.deltaTime; if (rumble <= 0) { rumble = 0.28f; Sfx.Play("skill_q", 0.35f, 0.55f); } }
             }
             // 피해: 0.1초마다, 광선 안(반지름 1.7m + 적 크기)
             tick -= Time.deltaTime;
@@ -421,14 +446,15 @@ public class Player : MonoBehaviour
         }
         // ---- 3) 마무리 ----
         UltStage = 3;
-        if (cr) cr.wantDist = null;
+        if (cr) { cr.wantDist = null; if (fireCine) { cr.EndCine(); cr.SnapBehind(transform.eulerAngles.y); } }
+        if (beamSnd) Object.Destroy(beamSnd);
         Object.Destroy(root.gameObject); Object.Destroy(mCore); Object.Destroy(mOuter); Object.Destroy(mInk);
         if (aim && !clip) for (float t = 0; t < 0.25f; t += Time.deltaTime) { aim.weight = 1 - t / 0.25f; yield return null; }
         if (aim) aim.weight = 0;
         if (Game.I && Game.I.phase == ph0) Game.I.Letterbox(false);   // 도중에 장면이 바뀌었으면(보스 처치 연출 등) 건드리지 않음
         cast = 0; inv = 0.4f; UltStage = 0;
         if (!dead) Anim.CrossFadeInFixedTime("Locomotion", 0.2f);
-        Debug.Log($"ULT_DONE hits={hitT.Count}");
+        Debug.Log($"ULT_DONE hits={hitT.Count} sfx={ultSfx}");
     }
 
     System.Collections.IEnumerator Delay(float t, System.Action f) { yield return new WaitForSeconds(t); f(); }

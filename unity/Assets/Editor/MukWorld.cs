@@ -518,7 +518,8 @@ public static class MukWorld
         PLight("ChochinLight", new Vector3(5f, 2.8f, -65.5f), new Color(1f, 0.36f, 0.3f), 7, 2f, st);
         // 차양
         var aw = AssetDatabase.LoadAssetAtPath<GameObject>($"{Env}/Kenney/detail-awning-wide.fbx");
-        if (aw) foreach (var z in new[] { -20f, -45f, -71f })
+        // v0.7g: 보스전은 z -14 ~ -45 사이에서 벌어짐 → 그 안의 차양(-20, -45)이 높은 보스전 카메라 앞을 큰 판처럼 가려서 뺌
+        if (aw) foreach (var z in new[] { -71f })
             {
                 var a = (GameObject)PrefabUtility.InstantiatePrefab(aw); a.transform.SetParent(st, false);
                 a.transform.localScale *= 6.8f / unit; a.transform.localPosition = new Vector3(-6.75f, 0, z); a.transform.localRotation = Quaternion.Euler(0, 90, 0);
@@ -706,7 +707,8 @@ public static class MukWorld
             var go = new GameObject("Crystal"); go.transform.SetParent(e, false); go.transform.localPosition = p; go.transform.localScale = s; go.transform.localRotation = Quaternion.Euler(rot);
             go.AddComponent<MeshFilter>().sharedMesh = octa; go.AddComponent<MeshRenderer>().sharedMaterial = crystal;
             // 플레이어는 막고(전투 중 결정 속으로 들어가 화면이 가려지던 문제), 카메라는 통과(레이어 2)
-            if (s.x > 0.6f) { var mc = go.AddComponent<MeshCollider>(); mc.sharedMesh = octa; mc.convex = true; go.layer = 2; }
+            // v0.7g: 뾰족한 볼록 메시 충돌체 사이에 플레이어가 끼던 문제 → 둥근 캡슐(미끄러져 빠져나감). 팔면체 높이 0~1, 반폭 0.25
+            if (s.x > 0.6f) { var cc = go.AddComponent<CapsuleCollider>(); cc.direction = 1; cc.center = new Vector3(0, 0.5f, 0); cc.height = 1f; cc.radius = 0.2f; go.layer = 2; }
         }
         for (int i = 0; i < 40; i++)
         {

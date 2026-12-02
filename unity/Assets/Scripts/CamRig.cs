@@ -26,9 +26,9 @@ public class CamRig : MonoBehaviour
 
     Vector3 pivot; float curDist;
     Camera cam;
-    int mask;
+    int mask, crystalMask; readonly Collider[] buf = new Collider[16];
 
-    void Awake() { I = this; cam = GetComponent<Camera>(); mask = LayerMask.GetMask("Default"); curDist = dist; }
+    void Awake() { I = this; cam = GetComponent<Camera>(); mask = LayerMask.GetMask("Default"); crystalMask = 1 << 2; curDist = dist; }
 
     public void SnapBehind(float yawDeg) { yaw = yawDeg; if (target) pivot = target.position + Vector3.up * pivotH; }
 
@@ -64,6 +64,18 @@ public class CamRig : MonoBehaviour
         // 벽에 막히면 당겨옴
         float allowed = wd;
         if (Physics.SphereCast(pivot, 0.25f, back, out var hit, wd, mask, QueryTriggerInteraction.Ignore)) allowed = Mathf.Max(0.8f, hit.distance - 0.1f);
+        // v0.7g: 침식 결정(레이어 2)은 평소엔 통과(카메라가 덜컥거리지 않게). 단, 카메라가 결정 속에 들어가면 화면이 검게 가려지므로
+        // 원하는 자리가 결정과 겹칠 때만 결정 앞까지 당긴다.
+        Vector3 cp = pivot + back * allowed;   // 원하는 자리(현재 자리로 하면 당겼다 풀었다 떨림)
+        bool inCrystal = false; int nc = Physics.OverlapSphereNonAlloc(cp, 0.35f, buf, crystalMask, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < nc; i++) if (buf[i].name == "Crystal") { inCrystal = true; break; }   // 레이어 2엔 플레이어·적도 있으므로 이름으로 거름
+        if (inCrystal)
+        {
+            float best = allowed;
+            foreach (var h in Physics.SphereCastAll(pivot, 0.3f, back, allowed, crystalMask, QueryTriggerInteraction.Ignore))
+                if (h.collider.name == "Crystal" && h.distance > 0f) best = Mathf.Min(best, h.distance - 0.1f);
+            allowed = Mathf.Max(0.8f, best);
+        }
         curDist = allowed < curDist ? allowed : Mathf.Lerp(curDist, allowed, 1 - Mathf.Exp(-3f * dt));
         Vector3 pos = pivot + back * curDist;
         if (pos.y < 0.3f) pos.y = 0.3f;

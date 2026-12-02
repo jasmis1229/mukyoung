@@ -12,6 +12,7 @@ public class AutoPlay : MonoBehaviour
     int introShot = -1;
     Game.Ph last = (Game.Ph)(-1); float phaseT, total, advT, atkT, dodgeT, shotT, stuckT;
     Vector3 stuckPos; int shotN; int wp;
+    Vector3 nudgePos; float nudgeT, sideT; int sideSgn = 1;
     readonly List<string> log = new List<string>();
 
     void Awake()
@@ -135,6 +136,10 @@ public class AutoPlay : MonoBehaviour
             if (d.magnitude > 0.4f)
             {
                 var cam = CamRig.I; var dn = d.normalized;
+                // 장애물에 막히면 옆으로 비켜 걷기(좌우 번갈아)
+                nudgeT += dt;
+                if (nudgeT > 1.5f) { if (Flat(pos - nudgePos).magnitude < 0.4f && d.magnitude > 2f) { sideT = 1f; sideSgn = -sideSgn; } nudgeT = 0; nudgePos = pos; }
+                if (sideT > 0) { sideT -= dt; dn = (Vector3.Cross(Vector3.up, dn) * sideSgn * 0.9f + dn * 0.35f).normalized; }
                 GameInput.oMove = new Vector2(Vector3.Dot(dn, cam.Right), Vector3.Dot(dn, cam.Forward));
                 GameInput.oRun = run;
                 // 카메라도 진행 방향으로 천천히 돌림(촬영용)

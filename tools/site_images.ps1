@@ -25,6 +25,8 @@ $L = "$M\logs"
 Shrink "$L\ap1\03_Store.png" 'v06_store'; Shrink "$L\ap1\06_Chase.png" 'v06_chase'; Shrink "$L\ap1\12_Boss.png" 'v06_boss'
 Shrink "$L\ap_v20\04_talk_Store.png" 'v07_store_talk'; Shrink "$L\ap_v20\10_Chase.png" 'v07_chase'; Shrink "$L\ap_v20\22_Boss_8.png" 'v07_boss'
 Shrink "$L\ap_v34\04_intro_1.png" 'v07b_intro1'; Shrink "$L\ap_v34\12_Walk.png" 'v07b_walk'
+# v0.7g 보스전 끼임·검은 화면 전/후
+Shrink "$L\ap_v49\42_stuck_Boss.png" 'v07g_black_before'; Shrink "$L\ap_v52\40_Boss_32.png" 'v07g_after'; Shrink "$L\ap_v55_fix\33_ult_beam2.png" 'v07g_fixcam'
 $N = "$L\ap_v48"
 foreach ($p in @(@('01_Title','now_title'),@('11_talk_Store','now_store'),@('12_Walk','now_walk'),@('16_talk_Alarm','now_alarm'),@('17_Chase','now_chase'),@('19_Shrine','now_shrine'),@('22_Fight1','now_fight1'),@('28_Boss','now_boss'),@('31_ult_cine_b','now_ult_charge'),@('32_ult_beam','now_ult_beam'),@('45_orb_b','now_orb'),@('37_Memory','now_memory'))) {
   $f = Get-ChildItem $N -Filter "*$($p[0].Substring(3)).png" | select -First 1

@@ -13,7 +13,10 @@
 | 화면 글꼴 | 윈도우 '맑은 고딕'을 실행 중에만 불러 씀(게임에 포함 안 함) | OS | 배포판은 Noto Sans KR(OFL)로 교체 예정 |
 | 엔진 | Unity 6.6, URP 17.6, Input System, glTFast | Unity | Unity 개인 라이선스 |
 
-## 소리 (전부 CC0) — `Assets/Resources/Audio/`
+## 소리 (외부 음원은 전부 CC0) — `Assets/Resources/Audio/`
+
+- `ult_charge` · `ult_fire` · `ult_beam` (묵영파): 외부 음원 없이 코드로 직접 합성 — `tools/sfx/make_ult.py`
+
 | 쓰는 곳 | 원본 | 작가 · 주소 |
 |---|---|---|
 | 휘두르기·회피 | Swishes Sound Pack | artisticdude · opengameart.org/content/swishes-sound-pack |
