@@ -330,7 +330,20 @@ public class Player : MonoBehaviour
         float T1 = clip ? 1.3f : 1.25f;
         // 클로즈업 카메라는 충전 구슬이 보이는 오른쪽 앞이 기본, 그쪽이 막혀 있으면 왼쪽 앞
         float camSide = 1f;
-        { Vector3 hd = transform.position + Vector3.up * 1.6f; if (Physics.Linecast(hd, hd + fwd * 1.8f + right * 1.0f, ~(1 << 2), QueryTriggerInteraction.Ignore)) camSide = -1f; }
+        {
+            // v0.7h: 침식 결정(레이어 2)도 막힘으로 봄 — 결정 속에 카메라가 들어가 클로즈업 전체가 붉은 면으로 가려졌음(플레이 영상에서 발견)
+            Vector3 hd = transform.position + Vector3.up * 1.6f;
+            bool Blocked(float sd)
+            {
+                Vector3 c0 = hd + fwd * 2.0f + right * sd * 1.0f - Vector3.up * 0.15f, c1 = hd + fwd * 1.55f + right * sd * 0.75f - Vector3.up * 0.15f;
+                if (Physics.Linecast(hd, c0, ~(1 << 2), QueryTriggerInteraction.Ignore)) return true;
+                foreach (var h in Physics.SphereCastAll(hd, 0.25f, (c0 - hd).normalized, (c0 - hd).magnitude + 0.2f, 1 << 2, QueryTriggerInteraction.Ignore)) if (h.collider.name == "Crystal") return true;
+                foreach (var c in Physics.OverlapCapsule(c0, c1, 0.35f, 1 << 2, QueryTriggerInteraction.Ignore)) if (c.name == "Crystal") return true;
+                return false;
+            }
+            if (Blocked(1f)) camSide = !Blocked(-1f) ? -1f : (!Blocked(0f) ? 0f : -1f);
+            Debug.Log($"ULT_CLOSE side={camSide}");
+        }
         for (float t = 0; t < T1; t += Time.unscaledDeltaTime)
         {
             float k = t / T1;

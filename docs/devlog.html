@@ -66,6 +66,15 @@
 <tr><td>필살기 소리가 일반 스킬 소리 재활용</td><td>전용 효과음 3개를 코드로 합성: <b>모으기</b>(음높이·필터가 올라가는 riser), <b>발사</b>(저음 붐·고음 크랙·하강 스윕을 같은 순간에), <b>광선 유지</b>(화면 광선의 맥동 13Hz에 맞춘 루프, 광선 굵기에 따라 볼륨)</td></tr></table>
 <div class="ba"><figure class=""><img loading="lazy" src="img/v07g_fixcam.jpg" alt="벽에 붙어 쏠 때의 옆 고정 구도"><figcaption>벽에 붙어 쏠 때의 옆 고정 구도</figcaption></figure><figure class=""><img loading="lazy" src="img/v07g_ult_sfx.png" alt="묵영파 효과음 3개의 파형·스펙트로그램(모으기 / 발사 / 광선 유지)"><figcaption>묵영파 효과음 3개의 파형·스펙트로그램(모으기 / 발사 / 광선 유지)</figcaption></figure></div></div>
 
+<div class="ver"><div class="date">12/2 오후</div><h3>v0.7h — 할머니 대화 무한 반복 수정, 플레이 영상 녹화</h3>
+<p>웹 버전을 직접 해 본 사용자가 "할머니와 대화하면 끝나지 않고 계속 반복된다"고 알려 줌.</p>
+<table><tr><th>문제</th><th>원인 → 한 일</th></tr>
+<tr><td>마지막 대사를 F로 넘기면 대화가 처음부터 다시 시작</td><td>대사 넘기기와 말 걸기가 둘 다 <b>F키</b>. 마지막 줄을 넘겨 대화가 끝난 <b>바로 그 프레임</b>에 "할머니 옆에서 F" 조건이 또 참이 됨 → 대사를 넘긴 프레임엔 같은 키가 말 걸기·공격·회피로 다시 쓰이지 않게(<code>GameInput</code>). 윈도우판도 같은 문제였음</td></tr>
+<tr><td>자동 플레이 봇이 이 버그를 못 잡음</td><td>봇은 "넘기기"만 따로 눌러서 실제 F키와 달랐음 → 봇도 F키처럼 넘기기+말 걸기를 같이 누르게. 추가로 입력 시스템에 <b>진짜 F키 입력</b>을 넣는 시험 모드(<code>-aprealf</code>)로 대화가 끝나는 것 확인</td></tr>
+<tr><td>처음부터 엔딩까지 플레이 영상</td><td>PC에 녹화 프로그램 없이 게임이 직접 녹화(<code>-aprec</code>): 화면은 GPU에서 비동기로 읽어 작업 스레드에서 JPG로, 소리는 최종 믹스를 WAV로 → PC의 Blender 동영상 편집기로 MP4 합치기. 녹화용 봇 모드(<code>-apvideo</code>)는 사람이 읽는 속도로 대사를 넘기고 가게·골목의 볼거리를 둘러봄. 화면·소리 어긋남 약 0.01초</td></tr>
+<tr><td>영상 검수 중 발견: 필살기 클로즈업이 붉은 면으로 가려짐</td><td>클로즈업 카메라 자리를 고를 때 침식 결정(레이어 2)을 안 봤음 → 결정 속에 카메라가 들어감. 결정도 막힘으로 보고 오른쪽 → 왼쪽 → 정면 순서로 빈 자리 선택</td></tr></table>
+<p><b>플레이 영상</b>(윈도우판, 처음부터 엔딩까지 5분 14초): <a href="https://github.com/jasmis1229/mukyoung/releases/download/v0.7h/mukyoung_v0.7h_playthrough.mp4">MP4 받기·보기 (1080p, 259MB)</a></p></div>
+
 <h2><span class="k">NEXT</span>다음에 할 것</h2>
 <ul class="clean"><li>묵영파 발사 동작 다듬기, 효과음 실제로 들어 보고 조정</li><li>머리카락·갈기 흔들림(스프링 본)</li><li>웹 빌드 크기 여유 늘리기(지금 99MB로 한도에 거의 닿음 — Brotli 압축·메시 압축)</li><li>1부 설계: 연도시 상업지구, 개척 사무소</li></ul>
 </div>
