@@ -19,7 +19,9 @@ Get-ChildItem "$R\docs\*.html" | % { (Get-Content $_.FullName -Raw -Encoding UTF
 # 6) 100MB 넘는 파일 검사(깃허브 거부)
 $big = Get-ChildItem $R -Recurse -File | ? { $_.FullName -notmatch '\\.git\\' -and $_.Length -gt 99MB }
 if ($big) { "TOO BIG:"; $big | % { "  $($_.FullName) $([int]($_.Length/1MB))MB" }; exit 1 }
-$mf = "$env:TEMP\muk_commit_msg.txt"; [IO.File]::WriteAllText($mf, $Message, (New-Object Text.UTF8Encoding $false)); git add -A; git commit -q -F $mf; if (-not $NoPush) { git push -q origin main; "pushed" }
+$mf = "$env:TEMP\muk_commit_msg.txt"; [IO.File]::WriteAllText($mf, $Message, (New-Object Text.UTF8Encoding $false)); git add -A; git commit -q -F $mf
+# 깃허브 웹에서 직접 고친 글(README 등)이 있으면 먼저 받아서 그 위에 올림(안 하면 push 거부됨)
+if (-not $NoPush) { git pull -q --rebase origin main; git push -q origin main; if ($LASTEXITCODE -eq 0) { "pushed" } else { "PUSH FAILED" } }
 
 
 
