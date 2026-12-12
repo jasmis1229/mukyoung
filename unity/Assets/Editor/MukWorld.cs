@@ -422,8 +422,8 @@ public static class MukWorld
         MukSetup.L($"kenney unit={unit:F3}");
 
         var signs = new[] { ("포장마차", new Color(1f, 0.7f, 0.42f)), ("居酒屋", new Color(1f, 0.36f, 0.45f)), ("약국", new Color(0.49f, 0.88f, 0.69f)), ("カラオケ", new Color(1f, 0.48f, 0.85f)), ("노래방", new Color(0.44f, 0.83f, 1f)),
-            ("ラーメン", new Color(1f, 0.83f, 0.42f)), ("PC방", new Color(0.56f, 0.66f, 1f)), ("銭湯", new Color(0.62f, 0.94f, 1f)), ("식당", new Color(1f, 0.81f, 0.54f)), ("古本", new Color(0.88f, 0.76f, 1f)),
-            ("세탁소", new Color(0.71f, 0.96f, 0.78f)), ("喫茶", new Color(1f, 0.69f, 0.63f)), ("국밥", new Color(1f, 0.82f, 0.54f)), ("薬局", new Color(0.53f, 0.94f, 0.75f)) };
+            ("ラーメン", new Color(1f, 0.83f, 0.42f)), ("PC방", new Color(0.56f, 0.66f, 1f)), ("錢湯", new Color(0.62f, 0.94f, 1f)), ("식당", new Color(1f, 0.81f, 0.54f)), ("古本", new Color(0.88f, 0.76f, 1f)),
+            ("세탁소", new Color(0.71f, 0.96f, 0.78f)), ("喫茶", new Color(1f, 0.69f, 0.63f)), ("국밥", new Color(1f, 0.82f, 0.54f)), ("藥局", new Color(0.53f, 0.94f, 0.75f)) };
         int si = 0, seed = 0, kb = 0;
         var krBlds = new[] { "kr_bldg_a", "kr_bldg_c", "kr_bldg_b", "kr_bldg_e", "kr_bldg_d" }.Where(n => AssetDatabase.LoadAssetAtPath<GameObject>($"{Env}/Korean/{n}.glb")).ToArray();
         MukSetup.L("kr buildings " + string.Join(",", krBlds));
@@ -539,6 +539,8 @@ public static class MukWorld
         var pf = AssetDatabase.LoadAssetAtPath<GameObject>($"{Env}/Korean/{name}.glb");
         if (!pf) return null;
         var go = (GameObject)PrefabUtility.InstantiatePrefab(pf); go.name = name; go.transform.SetParent(parent, false);
+        int mi = 0;
+        foreach (var mf in go.GetComponentsInChildren<MeshFilter>()) mf.sharedMesh = CompactMesh(mf.sharedMesh, $"{Env}/Korean/Mesh/{name}_{mi++}.asset");
         if (!propMats.TryGetValue(name, out var m))
         {
             Texture bc = null; var src = go.GetComponentInChildren<Renderer>().sharedMaterial;
@@ -559,6 +561,57 @@ public static class MukWorld
             var bx = col.AddComponent<BoxCollider>(); bx.size = new Vector3(Mathf.Min(b.size.x, colMax), b.size.y, Mathf.Min(b.size.z, colMax)) * 0.85f;
         }
         return go;
+    }
+
+    // v0.7i: glTFast가 만든 메시는 '읽기 가능' 상태라 유니티 정점 압축이 걸리지 않음 → 정점당 48바이트(위치·법선·탄젠트·UV 전부 float).
+    // 툰 재질은 탄젠트를 안 쓰므로 버리고, 법선 Float16×4, UV UNorm16×2(0~1 밖이면 float)로 직접 담은 메시 에셋을 만들어 바꿔 낌 → 24바이트.
+    // (Tripo 모델은 UV가 잘게 쪼개져 있어 Blender 감량은 텍스처가 찢어짐 — 시험 후 포기. 모양은 그대로 두고 데이터 형식만 줄임)
+    static readonly Dictionary<Mesh, Mesh> compactMeshes = new Dictionary<Mesh, Mesh>();
+    static Mesh CompactMesh(Mesh src, string path)
+    {
+        if (!src) return src;
+        if (compactMeshes.TryGetValue(src, out var done)) return done;
+        var pos = src.vertices; var nrm = src.normals; var uv = new List<Vector2>(); src.GetUVs(0, uv);
+        int n = pos.Length;
+        if (n == 0) return src;
+        bool hasN = nrm != null && nrm.Length == n, hasUV = uv.Count == n;
+        bool uv01 = hasUV && uv.All(u => u.x >= -0.001f && u.x <= 1.001f && u.y >= -0.001f && u.y <= 1.001f);   // Tripo UV는 0~1을 0.0003쯤 넘는 점이 있음(2K에서 1텍셀 미만) → 잘라서 담음
+        var attrs = new List<VertexAttributeDescriptor> { new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3) };
+        if (hasN) attrs.Add(new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float16, 4));
+        if (hasUV) attrs.Add(new VertexAttributeDescriptor(VertexAttribute.TexCoord0, uv01 ? VertexAttributeFormat.UNorm16 : VertexAttributeFormat.Float32, 2));
+        int stride = 12 + (hasN ? 8 : 0) + (hasUV ? (uv01 ? 4 : 8) : 0);
+        var buf = new byte[n * stride];
+        void F(ref int o, float v) { var b = System.BitConverter.GetBytes(v); System.Buffer.BlockCopy(b, 0, buf, o, 4); o += 4; }
+        void U(ref int o, ushort v) { buf[o] = (byte)(v & 0xff); buf[o + 1] = (byte)(v >> 8); o += 2; }
+        ushort UN(float v) => (ushort)Mathf.RoundToInt(Mathf.Clamp01(v) * 65535f);
+        for (int i = 0; i < n; i++)
+        {
+            int o = i * stride;
+            F(ref o, pos[i].x); F(ref o, pos[i].y); F(ref o, pos[i].z);
+            if (hasN) { var q = nrm[i]; U(ref o, Mathf.FloatToHalf(q.x)); U(ref o, Mathf.FloatToHalf(q.y)); U(ref o, Mathf.FloatToHalf(q.z)); U(ref o, 0); }
+            if (hasUV) { if (uv01) { U(ref o, UN(uv[i].x)); U(ref o, UN(uv[i].y)); } else { F(ref o, uv[i].x); F(ref o, uv[i].y); } }
+        }
+        var m = new Mesh { name = src.name };
+        m.SetVertexBufferParams(n, attrs.ToArray());
+        m.SetVertexBufferData(buf, 0, 0, buf.Length);
+        var subs = Enumerable.Range(0, src.subMeshCount).Select(s => src.GetIndices(s)).ToArray();
+        int total = subs.Sum(a => a.Length);
+        var fmt = n > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16;
+        m.SetIndexBufferParams(total, fmt);
+        if (fmt == IndexFormat.UInt16) m.SetIndexBufferData(subs.SelectMany(a => a).Select(x => (ushort)x).ToArray(), 0, 0, total);
+        else m.SetIndexBufferData(subs.SelectMany(a => a).ToArray(), 0, 0, total);
+        m.subMeshCount = subs.Length;
+        int start = 0;
+        for (int s = 0; s < subs.Length; s++) { m.SetSubMesh(s, new SubMeshDescriptor(start, subs[s].Length, src.GetTopology(s)), MeshUpdateFlags.DontRecalculateBounds); start += subs[s].Length; }
+        m.bounds = src.bounds;
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        if (File.Exists(path)) AssetDatabase.DeleteAsset(path);
+        AssetDatabase.CreateAsset(m, path);
+        var so = new SerializedObject(m); so.FindProperty("m_IsReadable").boolValue = false; so.ApplyModifiedPropertiesWithoutUndo();   // 게임 중 CPU 사본도 안 둠
+        AssetDatabase.SaveAssets();
+        MukSetup.L($"MESH_COMPACT {Path.GetFileNameWithoutExtension(path)} v={n} {48 * n / 1024}KB->{stride * n / 1024}KB idx={fmt} uv01={uv01}");
+        compactMeshes[src] = m;
+        return m;
     }
 
     // GLB에 들어 있는 기본색 텍스처를 PNG 파일로 한 번 꺼내 두고(그 뒤로는 재사용), 일반 텍스처처럼 압축해서 쓴다.

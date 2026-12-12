@@ -493,6 +493,7 @@ public static class MukSetup
     static void DoBuild()
     {
         PlayerSettings.productName = "Mukyoung";
+        PlayerSettings.SplashScreen.show = false; PlayerSettings.SplashScreen.showUnityLogo = false;   // v0.7i: 웹판과 같게 시작 로고 끔(로고 그림이 빌드에 남지 않게 둘 다)
         PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
         PlayerSettings.defaultScreenWidth = 1280; PlayerSettings.defaultScreenHeight = 720;
         PlayerSettings.resizableWindow = true;

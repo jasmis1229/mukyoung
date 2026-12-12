@@ -28,6 +28,7 @@ public static class MukWebBuild
             Debug.Log("WEBBUILD tex overrides " + n);
             if (System.Environment.GetCommandLineArgs().Contains("-websetup")) MukSetup.SetupForWeb();   // 씬 다시 만들기(소품 텍스처 꺼내기 포함)
             PlayerSettings.productName = "Mukyoung";
+            PlayerSettings.SplashScreen.show = false; PlayerSettings.SplashScreen.showUnityLogo = false;   // v0.7i: Unity 6부터 개인 라이선스도 시작 로고를 끌 수 있음(로고 그림 2.7MB 빠짐, 게임 자체 타이틀이 있음)
             PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;   // Brotli는 압축만 30분 넘게 걸려서 Gzip(조금 더 큼)
             PlayerSettings.WebGL.decompressionFallback = true;      // 깃허브 페이지는 Content-Encoding 헤더를 못 붙임
             PlayerSettings.WebGL.dataCaching = true;

@@ -132,6 +132,13 @@ public class Player : MonoBehaviour
 
         vy = cc.isGrounded ? -2f : vy - 20f * dt;
         cc.Move((move + Vector3.up * vy) * dt);
+        // v0.7i: 보스(오니)엔 충돌체가 없어 몸속으로 걸어 들어가 화면에서 가려졌음 → 반경 70% 밖으로 밀어냄
+        foreach (var f in Foe.All)
+        {
+            if (f.dead || !f.IsBoss || !f.isActiveAndEnabled) continue;
+            var v = Foe.Flat(transform.position - f.Pos); float min = f.radius * 0.7f, m = v.magnitude;
+            if (m < min) cc.Move((m > 0.01f ? v / m : -transform.forward) * (min - m));
+        }
         CurrentSpeed = Mathf.MoveTowards(CurrentSpeed, speed, 20f * dt);
 
         // 애니메이션
@@ -329,20 +336,39 @@ public class Player : MonoBehaviour
         var cr = CamRig.I;
         float T1 = clip ? 1.3f : 1.25f;
         // 클로즈업 카메라는 충전 구슬이 보이는 오른쪽 앞이 기본, 그쪽이 막혀 있으면 왼쪽 앞
-        float camSide = 1f;
+        float camSide = 1f, camFace = 1f;   // camFace 1 = 얼굴 앞(기본), 0 = 옆얼굴(앞이 보스 몸이라 막힐 때)
+        // 클로즈업 카메라 자리(머리 기준): k=0 시작 → k=1 끝(다가감)
+        Vector3 CamOff(float sd, float face, float k) => face > 0.5f
+            ? fwd * Mathf.Lerp(2.0f, 1.55f, k) + right * sd * Mathf.Lerp(1.0f, 0.75f, k)
+            : fwd * Mathf.Lerp(0.8f, 0.6f, k) + right * sd * Mathf.Lerp(1.9f, 1.6f, k);
         {
             // v0.7h: 침식 결정(레이어 2)도 막힘으로 봄 — 결정 속에 카메라가 들어가 클로즈업 전체가 붉은 면으로 가려졌음(플레이 영상에서 발견)
+            // v0.7i: 보스(충돌체 없음) 몸도 막힘으로 봄 — 보스 반경을 바로잡자 플레이어가 보스 바로 앞에 서서 카메라가 오니 몸속에 들어갔음
             Vector3 hd = transform.position + Vector3.up * 1.6f;
-            bool Blocked(float sd)
+            bool InBoss(Vector3 a, Vector3 b)
             {
-                Vector3 c0 = hd + fwd * 2.0f + right * sd * 1.0f - Vector3.up * 0.15f, c1 = hd + fwd * 1.55f + right * sd * 0.75f - Vector3.up * 0.15f;
+                foreach (var f in Foe.All)
+                {
+                    if (f.dead || !f.IsBoss || !f.isActiveAndEnabled) continue;
+                    Vector3 c = Foe.Flat(f.Pos), pa = Foe.Flat(a), pb = Foe.Flat(b), ab = pb - pa;
+                    float t = ab.sqrMagnitude > 1e-4f ? Mathf.Clamp01(Vector3.Dot(c - pa, ab) / ab.sqrMagnitude) : 0f;
+                    if (Vector3.Distance(c, pa + ab * t) < f.radius * 0.85f) return true;
+                }
+                return false;
+            }
+            bool Blocked(float sd, float face)
+            {
+                Vector3 c0 = hd + CamOff(sd, face, 0f) - Vector3.up * 0.15f, c1 = hd + CamOff(sd, face, 1f) - Vector3.up * 0.15f;
                 if (Physics.Linecast(hd, c0, ~(1 << 2), QueryTriggerInteraction.Ignore)) return true;
                 foreach (var h in Physics.SphereCastAll(hd, 0.25f, (c0 - hd).normalized, (c0 - hd).magnitude + 0.2f, 1 << 2, QueryTriggerInteraction.Ignore)) if (h.collider.name == "Crystal") return true;
                 foreach (var c in Physics.OverlapCapsule(c0, c1, 0.35f, 1 << 2, QueryTriggerInteraction.Ignore)) if (c.name == "Crystal") return true;
+                if (InBoss(c0, c1) || InBoss(hd + fwd * 0.3f, c0)) return true;
                 return false;
             }
-            if (Blocked(1f)) camSide = !Blocked(-1f) ? -1f : (!Blocked(0f) ? 0f : -1f);
-            Debug.Log($"ULT_CLOSE side={camSide}");
+            var cands = new[] { (1f, 1f), (-1f, 1f), (0f, 1f), (1f, 0f), (-1f, 0f) };
+            camSide = -1f; camFace = 0f;   // 모두 막히면 왼쪽 옆얼굴(앞은 보스 몸일 가능성이 큼)
+            foreach (var (sd, fc) in cands) if (!Blocked(sd, fc)) { camSide = sd; camFace = fc; break; }
+            Debug.Log($"ULT_CLOSE side={camSide} face={camFace}");
         }
         for (float t = 0; t < T1; t += Time.unscaledDeltaTime)
         {
@@ -359,7 +385,7 @@ public class Player : MonoBehaviour
             {
                 // 얼굴 앞 비스듬히(오른쪽 앞) 낮은 각도에서 → 천천히 다가감
                 Vector3 head = transform.position + Vector3.up * 1.75f;
-                Vector3 camP = head + fwd * Mathf.Lerp(2.0f, 1.55f, k) + right * camSide * Mathf.Lerp(1.0f, 0.75f, k) + Vector3.down * 0.3f;
+                Vector3 camP = head + CamOff(camSide, camFace, k) + Vector3.down * 0.3f;
                 cr.Cine(camP, Vector3.Lerp(head, hc, 0.35f) + Vector3.up * 0.05f, 40f);
             }
             yield return null;

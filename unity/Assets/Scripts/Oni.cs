@@ -18,7 +18,7 @@ public class Oni : Foe
     protected override void Awake()
     {
         base.Awake();
-        IsBoss = true; max = hp = 1050;   // v0.7b: 튜토리얼 보스라 1500 → 1050 radius = 2.4f;
+        IsBoss = true; max = hp = 1050; radius = 2.4f;   // v0.7b: 튜토리얼 보스라 1500 → 1050. v0.7i: radius가 주석 안에 들어가 0.6으로 남아 있던 것 바로잡음(공격이 보스 몸에 파고들어야 닿던 문제)
         anim = GetComponentInChildren<Animator>(); model = anim.transform;
     }
 
