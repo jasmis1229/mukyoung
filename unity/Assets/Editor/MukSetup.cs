@@ -34,6 +34,7 @@ public static class MukSetup
         foreach (var n in new[] { "Hero", "PossBody", "Oni" }) SetupModel(n, true);
         if (File.Exists($"{Root}/Granny/Granny.fbx")) SetupModel("Granny", true);
         if (File.Exists($"{Root}/PossFull/PossFull.fbx")) SetupModel("PossFull", true);
+        foreach (var n in new[] { "Harin", "Clerk", "Merchant" }) if (File.Exists($"{Root}/{n}/{n}.fbx")) SetupModel(n, true);   // v0.9c 동료·거점 NPC(Tripo, Mixamo 뼈대)
         if (File.Exists($"{Root}/HeroFull/HeroFull.fbx")) SetupModel("HeroFull", true);   // 바인드 자세로 다시 내보낸 주인공(리타겟용)
         foreach (var n in new[] { "UAL1", "UAL2" }) if (File.Exists($"{Root}/{n}/{n}.fbx")) SetupModel(n, true);
         if (File.Exists($"{Root}/PossBeam/PossBeam.fbx")) SetupModel("PossBeam", true);   // v0.7f 묵영파 발사 동작(Blender에서 직접 만든 것, 애니메이션 전용)   // Quaternius 범용 애니메이션(CC0)

@@ -8,7 +8,7 @@ using UnityEngine;
 // 빠른 이동은 지도(M)를 열고 숫자 키. 단계가 바뀔 때·대사가 처음 뜰 때·지도를 열 때 촬영.
 public class StoryBot : MonoBehaviour
 {
-    bool on; string dir = "."; int quitAt = -1;
+    bool on, shopTest, shopDone; string dir = "."; int quitAt = -1;
     readonly List<string> log = new List<string>();
     float total, advT, stuckT, legT, statT, frames, frameSum, worst; int shotN, lastStep = -99, talkShotStep = -99; bool mapShot, busy;
     Vector3 stuckPos; int sideSgn = 1, blockN; float sideT;
@@ -60,6 +60,7 @@ public class StoryBot : MonoBehaviour
             if (a[i] == "-storybot") on = true;
             if (a[i] == "-shotdir" && i + 1 < a.Length) dir = a[i + 1];
             if (a[i] == "-sbquitat" && i + 1 < a.Length) int.TryParse(a[i + 1], out quitAt);
+            if (a[i] == "-sbshop") shopTest = true;
         }
         if (!on) { enabled = false; return; }
         Directory.CreateDirectory(dir);
@@ -111,6 +112,7 @@ public class StoryBot : MonoBehaviour
             return;
         }
         if (!w.ControlEnabled) { Stop(); return; }
+        if (shopTest && !shopDone && s.id == "report") { shopDone = true; StartCoroutine(ShopTest(w, p)); return; }   // v0.9c 상점·회복약 검사(-sbshop)
         if (s.type == "travel") { Stop(); GameInput.oMap = true; return; }
         if (!mapShot && w.step >= 2) { Stop(); GameInput.oMap = true; return; }   // 지도 화면 한 번 확인
 
@@ -157,6 +159,43 @@ public class StoryBot : MonoBehaviour
         stuckT += dt;
         if (stuckT > 4f) { if ((pos - stuckPos).magnitude < 1f) { blockN++; sideT = 1.5f + 0.5f * Mathf.Min(blockN, 4); if (blockN % 2 == 0) sideSgn = -sideSgn; Log($"SB_BLOCKED near {pos.ToString("F0")} step={w.step}"); } stuckT = 0; stuckPos = pos; }
         if (legT > 120f) { Log($"SB_STUCK step={w.step} at {pos.ToString("F0")}"); Shot($"stuck_{w.step}"); p.Teleport(tgt + Vector3.up, 0); legT = 0; }
+    }
+
+    // v0.9c: 상인 앞으로 걸어가 상점 열기 → 1 팔기 → 2 회복약 사기 → 닫기 → 체력 깎고 H. 각 단계 촬영.
+    IEnumerator ShopTest(WorldDirector w, Player p)
+    {
+        busy = true; Stop();
+        var m = w.NpcOf("merchant");
+        if (!m) { Log("SB_SHOP no merchant"); busy = false; yield break; }
+        // 순간이동 없이 키 입력 경로로 걸어감(테스트 원칙: 좌표 이동은 '플레이'가 아님)
+        var front = m.transform.position + m.transform.forward * 2f; float wt = 0;
+        while (Flat(front - p.transform.position).magnitude > 1.3f && wt < 40f)
+        {
+            var cam = CamRig.I; var dn = Flat(front - p.transform.position).normalized;
+            GameInput.oMove = new Vector2(Vector3.Dot(dn, cam.Right), Vector3.Dot(dn, cam.Forward));
+            GameInput.oRun = Flat(front - p.transform.position).magnitude > 6f;
+            GameInput.oLook = new Vector2(Mathf.Clamp(Mathf.DeltaAngle(cam.yaw, Mathf.Atan2(dn.x, dn.z) * Mathf.Rad2Deg) * 0.6f, -20, 20), 0);
+            wt += Time.unscaledDeltaTime; yield return null;
+        }
+        Stop(); Log($"SB_SHOP walked {wt:F1}s dist={Flat(front - p.transform.position).magnitude:F1}");
+        // 상인 쪽으로 돌아서기
+        for (float k = 0; k < 0.8f; k += Time.unscaledDeltaTime) { var cam = CamRig.I; var dn = Flat(m.transform.position - p.transform.position).normalized; GameInput.oMove = new Vector2(Vector3.Dot(dn, cam.Right), Vector3.Dot(dn, cam.Forward)) * 0.2f; GameInput.oLook = new Vector2(Mathf.Clamp(Mathf.DeltaAngle(cam.yaw, Mathf.Atan2(dn.x, dn.z) * Mathf.Rad2Deg) * 0.6f, -20, 20), 0); yield return null; }
+        Stop();
+        yield return new WaitForSecondsRealtime(1.2f);
+        Log($"SB_SHOP before money={w.money} potions={w.potions} loot={w.LootCount} prompt={w.prompt}");
+        Shot("shop_npc"); yield return new WaitForSecondsRealtime(0.3f);
+        GameInput.PressInteract(); yield return new WaitForSecondsRealtime(0.8f);
+        Log($"SB_SHOP open={w.shopOpen}"); Shot("shop_open"); yield return new WaitForSecondsRealtime(0.3f);
+        GameInput.oDigit = 1; yield return new WaitForSecondsRealtime(0.8f);
+        Log($"SB_SHOP sold money={w.money} loot={w.LootCount}");
+        GameInput.oDigit = 2; yield return new WaitForSecondsRealtime(0.8f);
+        Log($"SB_SHOP bought money={w.money} potions={w.potions}"); Shot("shop_after"); yield return new WaitForSecondsRealtime(0.3f);
+        GameInput.oMap = true; yield return new WaitForSecondsRealtime(0.6f);
+        Log($"SB_SHOP closed={!w.shopOpen}");
+        p.hp = p.max * 0.4f; int pot0 = w.potions;
+        GameInput.oPotion = true; yield return new WaitForSecondsRealtime(0.6f);
+        Log($"SB_POTION hp={p.hp:F0}/{p.max:F0} potions {pot0}->{w.potions}");
+        busy = false;
     }
 
     float atkT, dodgeT, fightShotT; int kills0 = -1;

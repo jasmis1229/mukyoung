@@ -58,6 +58,7 @@ public class WorldUI : MonoBehaviour
         if (w.fade > 0.6f) return;
 
         if (w.mapOpen) { DrawMap(w, p, sw, sh); return; }
+        if (w.shopOpen) { DrawShop(w, sw, sh); return; }
         if (w.dlg == null) DrawMarker(w, sw, sh, s);
         DrawMini(w, p, sw, sh);
     }
@@ -89,6 +90,7 @@ public class WorldUI : MonoBehaviour
         Arrow(r.center, p.transform.eulerAngles.y, 26, Color.white);
         Label(new Rect(r.x, r.yMax + 6, r.width, 28), w.CurZone, St(20, new Color(0.9f, 0.94f, 1f), TextAnchor.MiddleCenter));
         Label(new Rect(r.x, r.yMax + 32, r.width, 24), "M  지도", St(17, new Color(0.8f, 0.85f, 0.9f, 0.8f), TextAnchor.MiddleCenter));
+        Label(new Rect(r.x - 40, r.yMax + 58, r.width + 40, 26), $"{w.money:N0}원 · 회복약 {w.potions} (H)", St(18, new Color(1f, 0.92f, 0.7f, 0.9f), TextAnchor.MiddleRight));
         Label(new Rect(r.x + 4, r.y + 2, 30, 24), "N", St(18, new Color(1, 1, 1, 0.8f), TextAnchor.MiddleCenter, FontStyle.Bold));
     }
 
@@ -117,6 +119,31 @@ public class WorldUI : MonoBehaviour
         Icon(g, edge ? 26 : 30, col);
         Icon(g, edge ? 10 : 12, new Color(0.15f, 0.1f, 0.05f, 0.9f));
         Label(new Rect(g.x - 80, g.y + 18, 160, 30), $"{dist:0}m", St(22, new Color(1f, 0.93f, 0.75f), TextAnchor.MiddleCenter, FontStyle.Bold));
+    }
+
+    // ---------------- 상점(v0.9c) ----------------
+    void DrawShop(WorldDirector w, float sw, float sh)
+    {
+        var r = new Rect(sw / 2 - 360, sh / 2 - 250, 720, 500);
+        Rect(new Rect(0, 0, sw, sh), new Color(0, 0, 0, 0.45f));
+        Rect(r, new Color(0.04f, 0.06f, 0.09f, 0.94f)); Frame(r, 2, new Color(1f, 0.82f, 0.45f, 0.7f));
+        float x = r.x + 40, y = r.y + 26;
+        Label(new Rect(x, y, 640, 50), "상인 박 씨의 잡화 수레", St(34, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold)); y += 56;
+        Label(new Rect(x, y, 640, 30), "\"쓸 만한 껍데기면 다 사지. 대신 값은 내가 정해.\"", St(20, new Color(0.85f, 0.85f, 0.8f))); y += 50;
+        int total = 0;
+        foreach (var (name, price) in WorldDirector.SellPrice)
+        {
+            int c = w.LootOf(name); total += c * price;
+            Label(new Rect(x, y, 400, 32), $"{name}", St(22, c > 0 ? Color.white : new Color(0.55f, 0.55f, 0.6f)));
+            Label(new Rect(x + 330, y, 280, 32), $"{c}개 × {price}원", St(22, c > 0 ? new Color(1f, 0.9f, 0.7f) : new Color(0.55f, 0.55f, 0.6f), TextAnchor.MiddleRight));
+            y += 36;
+        }
+        y += 18;
+        Label(new Rect(x, y, 640, 34), $"1   소재 모두 팔기  (+{total}원)", St(24, total > 0 ? new Color(0.7f, 1f, 0.85f) : new Color(0.55f, 0.55f, 0.6f), TextAnchor.MiddleLeft, FontStyle.Bold)); y += 42;
+        Label(new Rect(x, y, 640, 34), $"2   회복약 사기  ({WorldDirector.PotionPrice}원 · 체력 절반 회복)", St(24, w.money >= WorldDirector.PotionPrice ? new Color(0.7f, 1f, 0.85f) : new Color(0.55f, 0.55f, 0.6f), TextAnchor.MiddleLeft, FontStyle.Bold)); y += 56;
+        Label(new Rect(x, y, 640, 30), $"가진 돈 {w.money:N0}원 · 회복약 {w.potions}개", St(22, new Color(1f, 0.92f, 0.7f)));
+        Label(new Rect(r.x, r.yMax - 44, r.width, 30), "F / Esc 닫기", St(18, new Color(1, 1, 1, 0.7f), TextAnchor.MiddleCenter));
+        // 알림(팔았다·샀다)은 화면 아래 기본 알림 상자에 이미 뜸 — 여기서 또 그리면 두 줄로 겹침(v0.9c 화면 확인)
     }
 
     // ---------------- 전체 지도 ----------------

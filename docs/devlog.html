@@ -174,8 +174,23 @@
 <p><b>결과</b> — 의뢰 봇이 싸움을 포함해 처음부터 본체 직전까지 8분 30초, 쓰러짐 0. 프롤로그 봇 1분 47초 그대로.</p>
 </div>
 
+<div class="ver"><div class="date">12/14 아침</div><h3>v0.9c — 동료 하린과 기지 사람들, 상점·회복약</h3>
+<div class="grid g3"><figure class=""><img loading="lazy" src="img/v09c_board.jpg" alt="의뢰판 앞"><figcaption>의뢰판 왼쪽 하린, 오른쪽 접수원 강 주임</figcaption></figure><figure class=""><img loading="lazy" src="img/v09c_shop.jpg" alt="상점"><figcaption>상인 박 씨 — 소재 팔기·회복약</figcaption></figure><figure class=""><img loading="lazy" src="img/v09c_crane.jpg" alt="크레인 아래"><figcaption>1부 끝, 부두에 쓰러진 하린</figcaption></figure></div>
+<p>기지가 텅 비어 있어서 사람을 들였다. 세 사람 모두 Tripo로 원화를 뽑고 3D·리토폴로지·Mixamo 뼈대까지 만든 뒤, 하린만 Tripo 동작(대기·걷기·달리기·넘어짐·인사)을 넣고 나머지는 Quaternius 동작(CC0)을 휴머노이드로 옮겨 씀.</p>
+<table><tr><th>한 일</th><th>내용</th></tr>
+<tr><td>하린(2단 각성자)</td><td>1부 시작엔 의뢰판 옆에서 손을 흔들고, 해변 의뢰부터는 무전으로만, 크레인 단계에서는 부두에 쓰러져 있음. <b>하린이 30m 안에서 보고 있으면 묵영이 몸을 빌리지 않음</b>(정체를 숨기는 설정을 규칙으로)</td></tr>
+<tr><td>접수원 강 주임</td><td>말 걸면 운반원 규정·이음문·상점 안내 중 하나</td></tr>
+<tr><td>상인 박 씨</td><td>1: 소재 모두 팔기(가죽 12·뼈 8·게딱지 껍질 20·도깨비불 재 15원), 2: 회복약 40원. H로 마시면 체력 절반 회복. 돈·회복약은 세이브에 저장</td></tr>
+<tr><td>의뢰 봇 상점 검사</td><td><code>story_run.ps1 -Shop</code> — 보고 단계에서 상인에게 걸어가 열기→팔기→사기→닫기→마시기를 기록·촬영</td></tr></table>
+<table><tr><th>화면 보고 고친 것</th><th>원인 → 한 일</th></tr>
+<tr><td>의뢰판 대화 때 하린이 화면 밖</td><td>하린이 광장 남쪽에 서 있음 → 의뢰판 왼쪽으로, 첫 시작 방향도 광장 쪽으로</td></tr>
+<tr><td>상점 알림이 두 줄로 겹침</td><td>상점 창과 기본 알림 상자가 같은 글을 그림 → 창 쪽 삭제, 상점 열면 '거래하기' 안내도 숨김</td></tr>
+<tr><td>상점 검사를 순간이동으로 했음</td><td>'좌표 이동은 플레이가 아니다' 원칙 위반 → 키 입력으로 걸어가게 바꿔 다시 돌림</td></tr></table>
+<p><b>결과</b> — 의뢰 봇 처음부터 본체 직전까지 8분 47초, 쓰러짐 0(상점: 소재 8개 +113원 → 회복약 1개 → 체력 40%→90%). 프롤로그 봇 1분 58초, 맵 순회 쓰러짐 0.</p>
+</div>
+
 <h2><span class="k">NEXT</span>다음에 할 것</h2>
-<ul class="clean"><li>v0.9c: 동료 각성자 하린과 거점 NPC</li><li>v0.9d: 본체 불가사리</li><li>맵: 높은 산 바위 변화·폭포 같은 랜드마크, 낮밤</li><li>머리카락·갈기 흔들림(스프링 본)</li></ul>
+<ul class="clean"><li>v0.9d: 본체 불가사리 — 쇠를 먹고 자라는 괴물, 기름통 불로 갑주를 녹이는 2페이즈</li><li>v0.9e: 프롤로그→1부 연결 그림, 1부 끝 화면</li><li>맵: 높은 산 바위 변화·폭포 같은 랜드마크, 낮밤</li><li>머리카락·갈기 흔들림(스프링 본)</li></ul>
 </div>
 <footer>묵영(墨影) 개발 기록 · 만들어 보고 있는 중인 개인 프로젝트예요 · 최종 갱신 <!--UPDATED-->2026-12-14 · <a href="https://github.com/jasmis1229/mukyoung">저장소</a></footer>
 </body></html>

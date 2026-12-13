@@ -9,7 +9,7 @@ public static class GameInput
     public static Vector2 oMove, oLook;
     public static bool oRun;
     // 한 번 누름 입력: 봇이 true로 두면 다음에 읽을 때 소비된다
-    public static bool oAttack, oDodge, oQ, oE, oR, oInteract, oAdvance, oPause, oMap;
+    public static bool oAttack, oDodge, oQ, oE, oR, oInteract, oAdvance, oPause, oMap, oPotion;
     public static int oDigit;   // v0.9a: 봇이 숫자 키(1~9)를 누름
 
     static Keyboard K => Keyboard.current;
@@ -77,6 +77,8 @@ public static class GameInput
 
     // v0.9a: 지도(M·Tab·패드 Select)와 숫자 키(빠른 이동 목록)
     public static bool Map() { if (overrideOn) return Take(ref oMap); return Down(Key.M) || Down(Key.Tab) || (Gamepad.current != null && Gamepad.current.selectButton.wasPressedThisFrame); }
+    // v0.9c 회복약(H, 패드 D패드 위)
+    public static bool Potion() { if (overrideOn) return Take(ref oPotion); return Down(Key.H) || (Gamepad.current != null && Gamepad.current.dpad.up.wasPressedThisFrame); }
     public static int Digit()
     {
         if (overrideOn) { int d = oDigit; oDigit = 0; return d; }
@@ -101,6 +103,6 @@ public static class GameInput
     public static void ClearOverrides()
     {
         oMove = oLook = Vector2.zero; oRun = false;
-        oAttack = oDodge = oQ = oE = oR = oInteract = oAdvance = oPause = oMap = false; oDigit = 0;
+        oAttack = oDodge = oQ = oE = oR = oInteract = oAdvance = oPause = oMap = oPotion = false; oDigit = 0;
     }
 }

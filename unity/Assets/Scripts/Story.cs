@@ -17,6 +17,7 @@ using UnityEngine;
 public class StoryStep
 {
     public string id, type, obj, prompt, toast, toastSub, pack;
+    public string harin;   // v0.9c 하린 위치: base(기지 의뢰판 옆) / port_down(크레인 옆에 쓰러짐) / hide(안 보임). 비우면 그대로
     public float x, z, r = 8f;
     public int gate = -1;
     public StoryLine[] lines;
@@ -54,6 +55,7 @@ public class WorldSave
     public List<int> lootV = new List<int>();
     public int lootN;
     public float playTime;
+    public int money, potions = 2;   // v0.9c
 
     public static string PathOf => System.IO.Path.Combine(Application.persistentDataPath, "muk_world.json");
     public static bool Exists => System.IO.File.Exists(PathOf);

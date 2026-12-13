@@ -19,6 +19,12 @@ public class WorldDirector : Director
     // v0.9b 적 무리: 이름·중심·종류(0 재들개, 1 게딱지, 2 도깨비불)·수·의뢰 전용 여부(그 단계일 때만 나옴)
     public GameObject crabTemplate, wispTemplate;
     public string[] packNames; public Vector3[] packPos; public int[] packKind, packCount; public bool[] packStory;
+    // v0.9c NPC(하린·접수원·상인)와 돈·회복약
+    public Npc[] npcs; public Vector3 harinBasePos, harinDownPos; public float harinBaseYaw, harinDownYaw;
+    public int money, potions = 2; public bool shopOpen; bool harinWaved; float witnessTipT;
+    public Npc NpcOf(string id) { if (npcs != null) foreach (var n in npcs) if (n && n.id == id) return n; return null; }
+    public static readonly (string name, int price)[] SellPrice = { ("재들개의 가죽", 12), ("재들개의 뼈", 8), ("게딱지 껍질", 20), ("도깨비불 재", 15) };
+    public const int PotionPrice = 40;
 
     public bool Ready { get; private set; }
     public bool[] gateFound;
@@ -65,7 +71,7 @@ public class WorldDirector : Director
             pos = new Vector3(sv.px, sv.py, sv.pz); yaw = sv.yaw;
             if (sv.gates != null) for (int i = 0; i < gateFound.Length && i < sv.gates.Length; i++) gateFound[i] = sv.gates[i];
             for (int i = 0; i < sv.lootK.Count && i < sv.lootV.Count; i++) loot[sv.lootK[i]] = sv.lootV[i];
-            lootN = sv.lootN; playTime = sv.playTime;
+            lootN = sv.lootN; playTime = sv.playTime; money = sv.money; potions = sv.potions;
             loaded = true;
             Debug.Log($"SAVE_LOADED step={step} pos={pos.ToString("F0")} gates={string.Join(",", gateFound)}");
         }
@@ -78,7 +84,7 @@ public class WorldDirector : Director
         Sfx.Pad(0.2f);
     }
 
-    public override bool ControlEnabled => Ready && !mapOpen && !traveling && base.ControlEnabled;
+    public override bool ControlEnabled => Ready && !mapOpen && !traveling && !shopOpen && base.ControlEnabled;
     public override bool FreeLook => !mapOpen && base.FreeLook;
     public override string PauseHelp => base.PauseHelp + "\nM/Tab 지도 · 지도에서 숫자 키로 이음문 빠른 이동 · 진행은 자동 저장";
 
@@ -100,6 +106,7 @@ public class WorldDirector : Director
             UpdateCommon(dt);
             return;
         }
+        if (shopOpen) { UpdateCommon(dt); UpdateShop(); return; }
         // 지도가 열려 있으면 Esc는 지도를 닫음
         if (mapOpen && (GameInput.Pause() || GameInput.Map())) { CloseMap(); UpdateCommon(dt); return; }
         if (GameInput.Pause()) TogglePause();
@@ -125,6 +132,8 @@ public class WorldDirector : Director
 
         // 의뢰 진행(대화 대상이 이음문보다 먼저). 지도 열기보다 먼저 — 빠른 이동 도착 직후 같은 프레임에 지도를 다시 열면 도착 완료가 안 됐음(v0.9a 봇)
         bool used = UpdateStory(p);
+        if (!used) used = UpdateNpcs(p);
+        if (ControlEnabled && GameInput.Potion()) UsePotion();
         if (ctrl && !Talking && !traveling && GameInput.Map()) { OpenMap(); return; }
 
         // 이음문: 처음이면 발견, 발견한 곳이면 지도(빠른 이동) 열기
@@ -170,6 +179,7 @@ public class WorldDirector : Director
         arrivedGate = -1;   // 이전 단계에서 한 빠른 이동이 '귀환' 단계를 바로 끝내던 버그(v0.9a 봇)
         var s = Cur;
         if (packs != null && s.type == "clear") { int pi = PackIndex(s.pack); if (pi >= 0) packs[pi].respawnT = 0; }   // 이 단계의 의뢰 무리는 새로
+        PlaceHarin(resume);
         Objective(s.obj ?? "");
         Debug.Log($"STORY_STEP {step} {s.id} {s.type}{(resume ? " (resume)" : "")}");
         if (!string.IsNullOrEmpty(s.toast) && !resume) Toast(s.toast, s.toastSub ?? "", 3.5f);
@@ -295,7 +305,7 @@ public class WorldDirector : Director
         autoSaveT = 0;
         if (noSave || !Ready || traveling) return;
         var p = player.transform.position;
-        var sv = new WorldSave { step = step, px = p.x, py = p.y, pz = p.z, yaw = player.transform.eulerAngles.y, gates = (bool[])gateFound.Clone(), lootN = lootN, playTime = playTime };
+        var sv = new WorldSave { step = step, px = p.x, py = p.y, pz = p.z, yaw = player.transform.eulerAngles.y, gates = (bool[])gateFound.Clone(), lootN = lootN, playTime = playTime, money = money, potions = potions };
         foreach (var kv in loot) { sv.lootK.Add(kv.Key); sv.lootV.Add(kv.Value); }
         sv.Write();
         Debug.Log($"SAVE_WRITE {why} step={step} pos={p.ToString("F0")}");
@@ -384,7 +394,9 @@ public class WorldDirector : Director
             if (d < 14f) near = true; if (d < 30f) any = true;
         }
         InCombat = any;
-        if (near && !player.Possessed && ControlEnabled && !player.dead)
+        var hr = NpcOf("harin"); bool watched = hr && hr.gameObject.activeInHierarchy && !hr.down && Flat(hr.transform.position - p).magnitude < 30f;
+        if (near && watched && !player.Possessed) { witnessTipT -= dt; if (witnessTipT <= 0) { witnessTipT = 6f; Tip("하린이 보고 있다 — 지금은 빙의할 수 없다. 거리를 벌려라", 3f); } }
+        if (near && !watched && !player.Possessed && ControlEnabled && !player.dead)
         {
             player.SetPossessed(true, true, true); calmT = 0;
             Debug.Log("WORLD_POSSESS on");
@@ -401,6 +413,79 @@ public class WorldDirector : Director
             }
         }
         else calmT = 0;
+    }
+
+    // ================= NPC·상점·회복약 (v0.9c) =================
+    // 의뢰 단계의 harin 값에 따라 하린을 옮김(이어하기 때는 마지막으로 정해진 값을 앞 단계에서 찾아 씀)
+    void PlaceHarin(bool resume)
+    {
+        var h = NpcOf("harin"); if (!h || story == null) return;
+        string at = null;
+        for (int i = step; i >= 0 && at == null; i--) if (!string.IsNullOrEmpty(story.steps[i].harin)) at = story.steps[i].harin;
+        at = at ?? "hide";
+        h.gameObject.SetActive(at != "hide");
+        if (at == "base") h.Place(harinBasePos, harinBaseYaw);
+        else if (at == "port_down") { h.Place(harinDownPos, harinDownYaw); h.SetDown(true); }
+        Debug.Log($"WORLD_HARIN {at}");
+    }
+
+    bool UpdateNpcs(Vector3 p)
+    {
+        if (npcs == null || !ControlEnabled) return false;
+        var h = NpcOf("harin");
+        if (h && h.gameObject.activeInHierarchy && !harinWaved && !h.down && Flat(h.transform.position - p).magnitude < 32f) { harinWaved = true; h.Wave(); }
+        var m = NpcOf("merchant");
+        if (m && Flat(m.transform.position - p).magnitude < 3.2f)
+        {
+            prompt = "상인 박 씨 · 거래하기";
+            if (GameInput.Interact()) { shopOpen = true; prompt = null; LockCursor(false); Sfx.Play("blip"); Debug.Log("WORLD_SHOP open"); }
+            return true;
+        }
+        var c = NpcOf("clerk");
+        if (c && Flat(c.transform.position - p).magnitude < 3.2f)
+        {
+            prompt = "접수원 강 주임 · 말 걸기";
+            if (GameInput.Interact())
+            {
+                var lines = new[] {
+                    new[] { L("강 주임", "운반원은 각성자가 아니니까 무리하지 마세요. 이형을 보면 도망치는 게 일입니다."), L("강 주임", "…라고 규정엔 적혀 있죠. 요즘 해변 쪽 개들은 이상하게 빨리 정리되더군요.") },
+                    new[] { L("강 주임", "이음문은 한 번 연결해 두면 지도(M)에서 언제든 탈 수 있어요. 싸우는 중만 아니면요.") },
+                    new[] { L("강 주임", "소재는 박 씨 아저씨한테 팔면 됩니다. 회복약도 거기서 사요. H 키로 마시고요.") },
+                };
+                Say(lines[Random.Range(0, lines.Length)], () => { });
+            }
+            return true;
+        }
+        return false;
+    }
+
+    void UpdateShop()
+    {
+        if (GameInput.Pause() || GameInput.Interact() || GameInput.Map()) { shopOpen = false; LockCursor(true); return; }
+        int d = GameInput.Digit();
+        if (d == 1)
+        {
+            int got = 0, n = 0;
+            foreach (var (name, price) in SellPrice) if (loot.TryGetValue(name, out int c) && c > 0) { got += c * price; n += c; loot[name] = 0; }
+            lootN = Mathf.Max(0, lootN - n);
+            if (got > 0) { money += got; Sfx.Play("loot"); Tip($"소재 {n}개를 팔아 {got}원을 받았다", 2.5f); Debug.Log($"WORLD_SHOP sell {n} +{got}"); Save("shop"); }
+            else Tip("팔 소재가 없다", 2f);
+        }
+        else if (d == 2)
+        {
+            if (money >= PotionPrice) { money -= PotionPrice; potions++; Sfx.Play("loot"); Tip($"회복약을 샀다 (가진 것 {potions}개)", 2f); Debug.Log($"WORLD_SHOP potion {potions}"); Save("shop"); }
+            else Tip("돈이 모자라다", 2f);
+        }
+    }
+    public int LootOf(string n) => loot.TryGetValue(n, out int c) ? c : 0;
+
+    void UsePotion()
+    {
+        if (potions <= 0) { Tip("회복약이 없다 — 기지 상인에게서 살 수 있다", 2.5f); return; }
+        if (player.hp >= player.max - 0.5f) { Tip("체력이 가득하다", 1.5f); return; }
+        potions--; player.hp = Mathf.Min(player.max, player.hp + player.max * 0.5f);
+        FX.Burst(player.transform.position + Vector3.up, 40, 2.5f, 0.8f, new Color(0.5f, 1f, 0.6f), 0.15f); Sfx.Play("loot", 0.6f, 1.3f);
+        Debug.Log($"WORLD_POTION left={potions}");
     }
 
     // ================= 도우미 =================

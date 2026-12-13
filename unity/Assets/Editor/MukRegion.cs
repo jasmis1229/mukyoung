@@ -237,7 +237,7 @@ public static class MukRegion
         var st = sys.AddComponent<RegionStreamer>();
         st.prefix = "T_Dongnae"; st.nx = NX; st.nz = NZ; st.tile = TILE; st.origin = new Vector2(X0, Z0); st.farChunks = far; st.target = rig.playerGo.transform;
         wd.player = rig.pl; wd.dogTemplate = rig.dogT; wd.regionName = "동래 해안";
-        wd.spawnPos = spawnP; wd.spawnYaw = 45f;
+        wd.spawnPos = spawnP; wd.spawnYaw = -25f;   // v0.9c: 첫 화면에 광장·하린이 보이게
         wd.zoneNames = Zones.Select(z => z.name).ToArray(); wd.zoneSubs = Zones.Select(z => z.sub).ToArray();
         wd.zoneCenters = Zones.Select(z => new Vector3(z.c.x, 0, z.c.y)).ToArray(); wd.zoneRadii = Zones.Select(z => z.r).ToArray();
         var tour = Tour(); wd.tourNames = tour.Select(t => t.name).ToArray(); wd.tourPoints = tour.Select(t => new Vector3(t.p.x, H(t.p.x, t.p.y), t.p.y)).ToArray();
@@ -251,6 +251,7 @@ public static class MukRegion
         crabT.AddComponent<Crab>(); crabT.SetActive(false);
         var wispT = new GameObject("WispTemplate"); wispT.layer = 2; wispT.AddComponent<Wisp>(); wispT.SetActive(false);
         wd.crabTemplate = crabT; wd.wispTemplate = wispT;
+        Npcs(wd);   // v0.9c 하린·접수원·상인
         wd.packNames = Packs.Select(k => k.name).ToArray(); wd.packKind = Packs.Select(k => k.kind).ToArray(); wd.packCount = Packs.Select(k => k.n).ToArray();
         wd.packStory = Packs.Select(k => k.name.StartsWith("st_")).ToArray();
         wd.packPos = Packs.Select(k => { var f = FreeSpot(k.p, 7f); return new Vector3(f.x, H(f.x, f.y), f.y); }).ToArray();   // 물체(창고·컨테이너) 위에 생기지 않게 빈자리로
@@ -264,6 +265,35 @@ public static class MukRegion
         EditorBuildSettings.scenes = list.ToArray();
         AssetDatabase.SaveAssets();
         MukSetup.L($"REGION done scenes={list.Count} spawn={spawnP} trees={treeCount} bushes={bushCount}");
+    }
+
+    // ---------------- v0.9c NPC ----------------
+    // 하린(동료): 기지 의뢰판 왼쪽 → 1부 끝에 부두 크레인 아래 쓰러짐. 접수원 강 주임: 의뢰판 오른쪽. 상인 박 씨: 보급 상자 앞.
+    static void Npcs(WorldDirector wd)
+    {
+        var list = new List<Npc>();
+        Npc Make(string id, string disp, string model, float h, RuntimeAnimatorController ctrl, Vector2 p, float yaw)
+        {
+            if (!File.Exists($"{MukSetup.Root}/{model}/{model}.fbx")) { MukSetup.L($"REGION npc {id} 모델 없음({model})"); return null; }
+            var root = new GameObject("NPC_" + id); root.layer = 2;   // 카메라 충돌·지면 레이 무시, 몸 충돌은 유지
+            root.transform.SetPositionAndRotation(new Vector3(p.x, H(p.x, p.y), p.y), Quaternion.Euler(0, yaw, 0));
+            MukSetup.Spawn(model, root.transform, h, ctrl);
+            var cap = root.AddComponent<CapsuleCollider>(); cap.radius = 0.35f; cap.height = h; cap.center = new Vector3(0, h * 0.5f, 0);
+            var npc = root.AddComponent<Npc>(); npc.id = id; npc.displayName = disp;
+            list.Add(npc); MukSetup.L($"REGION npc {id} at {root.transform.position}");
+            return npc;
+        }
+        var talk = MukSetup.Ual("Idle_Talking_Loop"); var walkU = MukSetup.Ual("Walk_Loop");
+        var hIdle = MukSetup.Find("Harin", "idle") ?? MukSetup.Ual("Idle_Loop");
+        var harinC = MukSetup.MakeController("Harin", "Loco", hIdle, MukSetup.Find("Harin", "walk") ?? walkU, MukSetup.Find("Harin", "run"),
+            ("Wave", MukSetup.Find("Harin", "greet") ?? MukSetup.Ual("Yes"), false), ("Down", MukSetup.Find("Harin", "fall"), false));
+        var hp = BaseC + new Vector2(7.5f, 16.5f);   // 의뢰판 왼쪽(오른쪽은 강 주임) — 의뢰판 대화 때 화면 안에
+        Make("harin", "하린", "Harin", 1.66f, harinC, hp, 170f);
+        wd.harinBasePos = new Vector3(hp.x, H(hp.x, hp.y), hp.y); wd.harinBaseYaw = 170f;
+        var dp = new Vector2(-236, -418); wd.harinDownPos = new Vector3(dp.x, H(dp.x, dp.y), dp.y); wd.harinDownYaw = 30f;
+        Make("clerk", "접수원 강 주임", "Clerk", 1.72f, MukSetup.MakeController("Clerk", "Loco", talk ?? hIdle, walkU, null), BaseC + new Vector2(15.5f, 16.5f), 190f);
+        Make("merchant", "상인 박 씨", "Merchant", 1.70f, MukSetup.MakeController("Merchant", "Loco", MukSetup.Ual("Idle_FoldArms_Loop") ?? talk, walkU, null), BaseC + new Vector2(-43.5f, 14.5f), 180f);
+        wd.npcs = list.ToArray();
     }
 
     // ---------------- 재질 ----------------
