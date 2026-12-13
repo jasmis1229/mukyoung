@@ -9,7 +9,8 @@ public static class GameInput
     public static Vector2 oMove, oLook;
     public static bool oRun;
     // 한 번 누름 입력: 봇이 true로 두면 다음에 읽을 때 소비된다
-    public static bool oAttack, oDodge, oQ, oE, oR, oInteract, oAdvance, oPause;
+    public static bool oAttack, oDodge, oQ, oE, oR, oInteract, oAdvance, oPause, oMap;
+    public static int oDigit;   // v0.9a: 봇이 숫자 키(1~9)를 누름
 
     static Keyboard K => Keyboard.current;
     static Mouse M => Mouse.current;
@@ -74,6 +75,16 @@ public static class GameInput
     }
     public static bool Pause() { if (overrideOn) return Take(ref oPause); return Down(Key.Escape) || (Gamepad.current != null && Gamepad.current.startButton.wasPressedThisFrame); }
 
+    // v0.9a: 지도(M·Tab·패드 Select)와 숫자 키(빠른 이동 목록)
+    public static bool Map() { if (overrideOn) return Take(ref oMap); return Down(Key.M) || Down(Key.Tab) || (Gamepad.current != null && Gamepad.current.selectButton.wasPressedThisFrame); }
+    public static int Digit()
+    {
+        if (overrideOn) { int d = oDigit; oDigit = 0; return d; }
+        if (K == null) return 0;
+        for (int i = 1; i <= 9; i++) if (K[Key.Digit1 + (i - 1)].wasPressedThisFrame || K[Key.Numpad1 + (i - 1)].wasPressedThisFrame) return i;
+        return 0;
+    }
+
     // 시점(픽셀 단위 이동량)
     public static Vector2 Look()
     {
@@ -90,6 +101,6 @@ public static class GameInput
     public static void ClearOverrides()
     {
         oMove = oLook = Vector2.zero; oRun = false;
-        oAttack = oDodge = oQ = oE = oR = oInteract = oAdvance = oPause = false;
+        oAttack = oDodge = oQ = oE = oR = oInteract = oAdvance = oPause = oMap = false; oDigit = 0;
     }
 }

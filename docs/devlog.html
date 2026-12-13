@@ -140,8 +140,26 @@
 <p><b>결과</b> — 순회 봇 19개 지점 모두 도착, 쓰러짐 0, 움직이는 동안 144fps·가장 긴 프레임 10ms 안팎. 빌드 301MB → 421MB.</p>
 </div>
 
-<h2><span class="k">NEXT</span>다음에 할 것</h2>
-<ul class="clean"><li>v0.8d: 지도·미니맵, 이음문 빠른 이동, 적 무리, 세이브, 대사 데이터화</li><li>맵: 높은 산 바위 변화·폭포 같은 랜드마크, 낮밤</li><li>머리카락·갈기 흔들림(스프링 본)</li></ul>
+<div class="ver"><div class="date">12/13 밤</div><h3>v0.9a — 1부 뼈대: 의뢰, 지도·미니맵, 이음문 빠른 이동, 세이브</h3>
+<div class="grid g3"><figure class=""><img loading="lazy" src="img/v09a_map.jpg" alt="지도"><figcaption>지도(M) — 지형 규칙으로 구운 그림, 이음문 번호로 빠른 이동</figcaption></figure><figure class=""><img loading="lazy" src="img/v09a_board.jpg" alt="의뢰판"><figcaption>전진기지 의뢰판과 미니맵</figcaption></figure><figure class=""><img loading="lazy" src="img/v09a_signal.jpg" alt="신호기"><figcaption>산복도로 꼭대기 신호기 점검</figcaption></figure></div>
+<p>목표를 "게임 전체 흐름이 한 번 돌아가는 1부(동래 해안)"로 정함. 1부 본체는 한국 설화의 <b>불가사리</b>(쇠를 먹고 커지는, 죽일 수 없는 괴물) — 녹슨 항구와 맞고, 묵영의 부식 힘으로 쇠 갑옷을 녹이는 싸움이 됨. 첫 단계로 이야기를 담을 틀을 만듦.</p>
+<table><tr><th>한 일</th><th>내용</th></tr>
+<tr><td>의뢰 데이터</td><td>대사·목표를 JSON 파일로(<code>Resources/Story/part1.json</code>). 단계 종류 6가지(대사·가기·말 걸기·이음문 조사·빠른 이동·끝) → 내용은 코드 수정 없이 추가</td></tr>
+<tr><td>1부 앞부분</td><td>이음문으로 전진기지 도착 → 의뢰판 → 해변 망루 보급 → 부산항 이음문 연결 → 산복도로 신호기 → 귀환·보고 → 침식선 경보, 항만 크레인 쪽으로(본체 전투는 다음)</td></tr>
+<tr><td>지도·미니맵·목표 표시</td><td>지도 그림은 빌드 때 지형 규칙(텍스처 평균색)+음영+물 깊이+건물 발자국으로 구움(1024px). 화면 가장자리에 붙는 목표 표시와 거리</td></tr>
+<tr><td>빠른 이동·세이브</td><td>연결한 이음문은 지도에서 숫자 키나 클릭으로 이동(도착 칸을 다 불러온 뒤 내려놓음). 단계·위치·이음문·소재를 JSON으로 자동 저장, 이어하기</td></tr>
+<tr><td>평소 모습</td><td>1부에선 주인공 모습으로 다니고(묵영은 옷 속에 숨음), 싸울 때만 빙의(다음 단계)</td></tr>
+<tr><td>의뢰 봇</td><td>키 입력만으로 목표 표시를 따라가 말 걸기·대사·지도·빠른 이동까지 하는 봇. 길은 순회 경로 + 지름길 그래프로 찾음</td></tr></table>
+<table><tr><th>봇이 찾은 문제</th><th>원인 → 한 일</th></tr>
+<tr><td>귀환 단계에서 지도를 열어도 이동이 안 됨</td><td>전진기지 이음문이 '미연결' → 처음부터 연결(그 문으로 도착했으니까)</td></tr>
+<tr><td>빠른 이동으로 도착했는데 단계가 안 끝남</td><td>도착한 그 프레임에 지도가 다시 열려 완료 검사를 건너뜀 → 완료 검사를 지도 열기보다 먼저</td></tr>
+<tr><td>'귀환' 단계가 마을에서 바로 끝남</td><td>앞 단계에서 한 빠른 이동 기록이 남아 있었음 → 단계 시작 때 지움</td></tr>
+<tr><td>새 게임인데 첫 대사가 안 나옴</td><td>항상 '이어하기'로 처리 → 세이브를 불러왔을 때만</td></tr>
+<tr><td>크레인 목표에 못 감</td><td>목표가 창고 건물 안쪽 → 창고 사이 부두로 옮김</td></tr></table>
 </div>
-<footer>묵영(墨影) 개발 기록 · 만들어 보고 있는 중인 개인 프로젝트예요 · 최종 갱신 <!--UPDATED-->2026-12-13 · <a href="https://github.com/jasmis1229/mukyoung">저장소</a></footer>
+
+<h2><span class="k">NEXT</span>다음에 할 것</h2>
+<ul class="clean"><li>v0.9b: 싸울 때만 몰래 빙의, 적 무리(재들개·게딱지·도깨비불), 소재·상인</li><li>v0.9c: 동료 각성자 하린과 거점 NPC</li><li>v0.9d: 본체 불가사리</li><li>맵: 높은 산 바위 변화·폭포 같은 랜드마크, 낮밤</li><li>머리카락·갈기 흔들림(스프링 본)</li></ul>
+</div>
+<footer>묵영(墨影) 개발 기록 · 만들어 보고 있는 중인 개인 프로젝트예요 · 최종 갱신 <!--UPDATED-->2026-12-14 · <a href="https://github.com/jasmis1229/mukyoung">저장소</a></footer>
 </body></html>

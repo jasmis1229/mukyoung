@@ -183,6 +183,7 @@ public static class MukRegion
         Layout();
         Plants();
         MukSetup.L($"REGION objs={objs.Count}");
+        BakeMap();
 
         // ---- 칸 씬 36개 ----
         for (int tz = 0; tz < NZ; tz++)
@@ -226,7 +227,7 @@ public static class MukRegion
         var sys = new GameObject("Systems");
         sys.AddComponent<FX>(); sys.AddComponent<Sfx>();
         var wd = sys.AddComponent<WorldDirector>();
-        sys.AddComponent<GameUI>(); sys.AddComponent<WorldBot>();
+        sys.AddComponent<GameUI>(); sys.AddComponent<WorldBot>(); sys.AddComponent<WorldUI>(); sys.AddComponent<StoryBot>();   // v0.9a 지도·목표 표시, 의뢰 봇
         var st = sys.AddComponent<RegionStreamer>();
         st.prefix = "T_Dongnae"; st.nx = NX; st.nz = NZ; st.tile = TILE; st.origin = new Vector2(X0, Z0); st.farChunks = far; st.target = rig.playerGo.transform;
         wd.player = rig.pl; wd.dogTemplate = rig.dogT; wd.regionName = "동래 해안";
@@ -526,6 +527,70 @@ public static class MukRegion
         go.isStatic = true;
     }
 
+    // v0.9a: 지도 그림 굽기 — 지형 규칙(텍스처 평균색) + 음영 + 물 깊이 + 물체 발자국 → Resources/Map/dongnae.png
+    static void BakeMap()
+    {
+        const int N = 1024; float size = TILE * NX, step = size / N;
+        // 높이를 6m 격자로 먼저 구해 두고 보간(H를 픽셀마다 부르면 느림)
+        const int G = 257; float gs = size / (G - 1); var hg = new float[G, G];
+        for (int j = 0; j < G; j++) for (int i = 0; i < G; i++) hg[j, i] = H(X0 + i * gs, Z0 + j * gs);
+        float HF(float x, float z)
+        {
+            float fx = Mathf.Clamp((x - X0) / gs, 0, G - 1.001f), fz = Mathf.Clamp((z - Z0) / gs, 0, G - 1.001f);
+            int i = (int)fx, j = (int)fz; float a = fx - i, c = fz - j;
+            return Mathf.Lerp(Mathf.Lerp(hg[j, i], hg[j, i + 1], a), Mathf.Lerp(hg[j + 1, i], hg[j + 1, i + 1], a), c);
+        }
+        var px = new Color32[N * N]; var sun = new Vector3(-0.55f, 0.75f, 0.4f).normalized;
+        for (int j = 0; j < N; j++)
+            for (int i = 0; i < N; i++)
+            {
+                float x = X0 + (i + 0.5f) * step, z = Z0 + (j + 0.5f) * step, h = HF(x, z);
+                Color c;
+                if (h < -0.4f)
+                {
+                    float dep = Mathf.Clamp01(-h / 14f);
+                    c = Color.Lerp(new Color(0.42f, 0.78f, 0.80f), new Color(0.12f, 0.33f, 0.52f), Mathf.Sqrt(dep));
+                }
+                else
+                {
+                    c = FarColor(x, z, HF).gamma;
+                    float hx = HF(x + 4, z) - HF(x - 4, z), hz = HF(x, z + 4) - HF(x, z - 4);
+                    var n = new Vector3(-hx, 8f, -hz).normalized; float sh = Mathf.Clamp01(Vector3.Dot(n, sun));
+                    c *= Mathf.Lerp(0.62f, 1.12f, sh);
+                    c = Color.Lerp(c, new Color(0.95f, 0.92f, 0.85f), 0.12f);   // 종이 느낌으로 살짝 바램
+                    if (h < 0.6f) c = Color.Lerp(c, new Color(0.95f, 0.98f, 0.95f), 0.35f);   // 물가 흰 띠
+                }
+                // 높이 등고선(20m마다, 옅게)
+                if (h > 1f) { float f = Mathf.Repeat(h, 20f); if (f < 0.6f) c *= 0.9f; }
+                c.a = 1; px[j * N + i] = c;
+            }
+        // 물체 발자국(건물·벽·컨테이너): 회전 사각형을 진한 색으로
+        foreach (var o in objs)
+        {
+            if (o.hidden || o.size.x * o.size.z < 6f || o.name == "Parasol" || o.name == "Boardwalk" || o.name == "Pole" || o.name == "Lamp" || o.name == "Crystal" || o.name == "Boat") continue;
+            Color oc = o.name == "House" ? new Color(0.55f, 0.42f, 0.36f) : o.name == "Container" ? new Color(0.45f, 0.38f, 0.36f) : new Color(0.34f, 0.37f, 0.42f);
+            float yaw = o.yaw * Mathf.Deg2Rad, cs = Mathf.Cos(yaw), sn = Mathf.Sin(yaw), hx = o.size.x / 2, hz = o.size.z / 2, ext = Mathf.Sqrt(hx * hx + hz * hz);
+            int i0 = Mathf.FloorToInt((o.pos.x - ext - X0) / step), i1 = Mathf.CeilToInt((o.pos.x + ext - X0) / step);
+            int j0 = Mathf.FloorToInt((o.pos.z - ext - Z0) / step), j1 = Mathf.CeilToInt((o.pos.z + ext - Z0) / step);
+            for (int j = Mathf.Max(0, j0); j <= Mathf.Min(N - 1, j1); j++)
+                for (int i = Mathf.Max(0, i0); i <= Mathf.Min(N - 1, i1); i++)
+                {
+                    float dx = X0 + (i + 0.5f) * step - o.pos.x, dz = Z0 + (j + 0.5f) * step - o.pos.z;
+                    float lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;   // 유니티 yaw(시계 방향)를 되돌림
+                    if (Mathf.Abs(lx) <= hx && Mathf.Abs(lz) <= hz) px[j * N + i] = oc;
+                }
+        }
+        var tex = new Texture2D(N, N, TextureFormat.RGB24, false); tex.SetPixels32(px); tex.Apply();
+        Directory.CreateDirectory("Assets/Resources/Map");
+        string path = "Assets/Resources/Map/dongnae.png";
+        File.WriteAllBytes(path, tex.EncodeToPNG()); Object.DestroyImmediate(tex);
+        AssetDatabase.ImportAsset(path);
+        var ti = (TextureImporter)AssetImporter.GetAtPath(path);
+        ti.mipmapEnabled = false; ti.wrapMode = TextureWrapMode.Clamp; ti.textureCompression = TextureImporterCompression.Uncompressed; ti.maxTextureSize = 1024; ti.sRGBTexture = true;
+        ti.SaveAndReimport();
+        MukSetup.L("REGION map baked " + path);
+    }
+
     static void Layout()
     {
         // 전진기지: 외벽(남쪽 문), 지휘 탑, 막사, 이음문
@@ -540,6 +605,11 @@ public static class MukRegion
         for (int k = 0; k < 4; k++) AddProp("Barrack", "kr_barracks", b.x - 45 + k * 20, b.y - 30, 5.5f, new Vector3(16, 0, 9), 90f, 0.2f);
         for (int k = 0; k < 3; k++) AddProp("Barrack", "kr_barracks", b.x + 42, b.y + 10 - k * 18, 5.0f, new Vector3(9, 0, 14), 180f + (k - 1) * 4f, 0.2f);
         foreach (var g in Gates) AddProp("Ieummun", "kr_ieummun", g.p.x, g.p.y, 7.5f, new Vector3(6, 0, 3), 0f, 0.15f);
+        // v0.9a: 광장 의뢰판(1부 의뢰 받기·보고) — Story/part1.json의 board·report 위치와 같아야 함
+        AddProp("Board", "kr_board", b.x + 12, b.y + 18, 2.76f, new Vector3(3, 0, 0.7f), 180f, 0.05f);   // Blender 의뢰판, 남쪽(광장 입구)을 봄
+        // v0.9a 1부 의뢰 자리(Story/part1.json과 같은 좌표): 해변 3번 망루 옆 보급 상자, 산복도로 꼭대기 신호기
+        AddProp("Supply", "kr_crates", 244, 266, 1.9f, new Vector3(2.4f, 0, 2), 20f, 0.05f);
+        AddProp("Signal", "kr_signal", -427, 394, 5.75f, new Vector3(1, 0, 1), 200f, 0.2f);
         // v0.8c: 기지 채움(Blender 소품) — 문마다 깃대 2·방호벽·모래주머니, 광장 가로등 고리, 트럭, 보급 상자
         for (int gi = 0; gi < 4; gi++)
         {
