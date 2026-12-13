@@ -26,6 +26,8 @@ public class WorldDirector : Director
 
     void Start()
     {
+        // 넓은 지형: 그림자를 멀리까지(프롤로그 골목은 45m, Game.Start가 되돌림)
+        if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset urp) urp.shadowDistance = 150f;
         PlayerName = PlayerPrefs.GetString("muk_name", "한결");
         gateFound = new bool[gatePoints?.Length ?? 0];
         player.SetPossessed(true, false); player.ResetState();

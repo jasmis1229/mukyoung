@@ -100,6 +100,7 @@ public class Game : Director
     {
         // v0.8b: -world 로 실행하면 바로 오픈월드(동래 해안 그레이박스)로
         if (Array.IndexOf(Environment.GetCommandLineArgs(), "-world") >= 0 && WorldAvailable) { GoWorld(); return; }
+        if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset urp) urp.shadowDistance = 45f;   // 오픈월드에서 돌아왔을 때 원래대로
         PlayerName = PlayerPrefs.GetString("muk_name", "한결");
         if (muk) muk.gameObject.SetActive(false);
         if (trueMuk) trueMuk.gameObject.SetActive(false);

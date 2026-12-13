@@ -559,7 +559,7 @@ public static class MukWorld
     static readonly Dictionary<string, float> propFix = new Dictionary<string, float>();
     static float PropYaw(string name, float yaw) => yaw + (propFix.TryGetValue(name, out var f) ? f : 0f);
     static readonly Dictionary<string, Material> propMats = new Dictionary<string, Material>();
-    static GameObject Prop(string name, Vector3 pos, float height, float yaw, Transform parent, bool solid, float colMax = 1.6f)
+    public static GameObject Prop(string name, Vector3 pos, float height, float yaw, Transform parent, bool solid, float colMax = 1.6f)
     {
         var pf = AssetDatabase.LoadAssetAtPath<GameObject>($"{Env}/Korean/{name}.glb");
         if (!pf) return null;
@@ -641,7 +641,7 @@ public static class MukWorld
 
     // GLB에 들어 있는 기본색 텍스처를 PNG 파일로 한 번 꺼내 두고(그 뒤로는 재사용), 일반 텍스처처럼 압축해서 쓴다.
     // glTFast가 만든 텍스처는 압축 없는 RGBA라 소품 하나가 20MB였음(웹 빌드 데이터 210MB의 대부분).
-    static Texture PropTex(string name, Texture src)
+    public static Texture PropTex(string name, Texture src)
     {
         string p = $"{Env}/Korean/Tex/{name}_bc.png";
         if (!File.Exists(p))

@@ -18,7 +18,7 @@ public static class MukRegion
     public const string RootScene = "Assets/Scenes/World_Dongnae.unity";
     const string SceneDir = "Assets/Scenes/Dongnae", Dir = "Assets/World/Dongnae";
     public const int NX = 6, NZ = 6; public const float TILE = 256f, X0 = -768f, Z0 = -768f;
-    const int HRES = 129, ARES = 128;               // 칸당 높이맵 129(2m 간격), 색칠 맵 128
+    const int HRES = 129, ARES = 256;               // 칸당 높이맵 129(2m 간격), 색칠 맵 256(1m)
     const float YMIN = -20f, YSIZE = 240f;          // 지형 높이 범위 -20 ~ 220m
     public static string TileName(int x, int z) => $"T_Dongnae_{x}_{z}";
     public static IEnumerable<string> AllScenes() { yield return RootScene; for (int z = 0; z < NZ; z++) for (int x = 0; x < NX; x++) yield return $"{SceneDir}/{TileName(x, z)}.unity"; }
@@ -46,6 +46,56 @@ public static class MukRegion
     }
 
     public static readonly Vector2 BaseC = new Vector2(-120, 40), VillageC = new Vector2(-430, 400), ErosionC = new Vector2(-80, 590);
+    // 흙길(지형에 칠함): 기지 남문 → 항구, 서문 → 마을, 동문 → 다리 → 해변, 북문 → 침식 구역, 마을 → 항구 서쪽
+    public static readonly Vector2[][] Roads = {
+        new[] { new Vector2(-120, -40), new Vector2(-170, -160), new Vector2(-300, -250) },
+        new[] { new Vector2(-200, 40), new Vector2(-330, 90), new Vector2(-430, 150), new Vector2(-430, 260) },
+        new[] { new Vector2(-40, 40), new Vector2(60, 110), new Vector2(128, 210) },
+        new[] { new Vector2(-120, 120), new Vector2(-110, 300), new Vector2(-90, 460) },
+        new[] { new Vector2(-480, 100), new Vector2(-560, -100), new Vector2(-560, -260) },
+    };
+    public static float RoadDist(float x, float z)
+    {
+        var p = new Vector2(x, z); float d = 1e9f;
+        foreach (var r in Roads) for (int i = 0; i + 1 < r.Length; i++) d = Mathf.Min(d, SegDist(p, r[i], r[i + 1]));
+        return d;
+    }
+
+    // ================= 지형 레이어 무게(가까운 지형 칠하기 = 먼 경치 색 = 풀·나무 밀도가 모두 이 함수 하나에서) =================
+    public const int NL = 8;   // 0 풀 1 마른 풀밭 2 모래 3 바위 4 흙길 5 포장 6 침식 7 어두운 바위(v0.8c: 큰 산 비탈이 한 색으로 밋밋해서)
+    public static readonly string[] LayerNames = { "t_grass", "t_meadow", "t_sand", "t_rock", "t_dirt", "t_pave", "t_erosion", "t_rock2" };
+    static readonly float[] LayerTile = { 7, 13, 8, 12, 5, 4, 9, 23 };
+    // 각 레이어 텍스처의 평균색(sRGB, tools: stylize.py 출력) — 먼 경치 정점 색
+    static readonly Color[] LayerAvg = {
+        new Color(0.36f, 0.495f, 0.235f), new Color(0.5f, 0.525f, 0.275f), new Color(0.833f, 0.764f, 0.605f), new Color(0.486f, 0.481f, 0.501f),
+        new Color(0.572f, 0.462f, 0.331f), new Color(0.634f, 0.628f, 0.616f), new Color(0.293f, 0.101f, 0.136f), new Color(0.393f, 0.399f, 0.425f) };
+    static void Over(float[] w, int i, float a) { a = Mathf.Clamp01(a); for (int j = 0; j < NL; j++) w[j] *= 1 - a; w[i] += a; }
+    public static void Weights(float x, float z, System.Func<float, float, float> hf, float[] w)
+    {
+        float h = hf(x, z), d = Coast(x, z);
+        float sl = Mathf.Max(Mathf.Abs(hf(x + 2, z) - hf(x - 2, z)), Mathf.Abs(hf(x, z + 2) - hf(x, z - 2))) / 4f;   // 기울기(높이/거리)
+        var p = new Vector2(x, z);
+        float n1 = Fbm(x * 1.9f + 500, z * 1.9f - 200), n2 = Fbm(x * 5f - 77, z * 5f + 31);
+        float meadow = SS(-0.08f, 0.22f, n1 + SS(25, 110, h) * 0.3f);
+        for (int j = 0; j < NL; j++) w[j] = 0;
+        w[0] = 1 - meadow; w[1] = meadow;
+        float sand = Mathf.Max((1 - SS(2.4f, 4.4f, h + n2 * 1.5f)) * (1 - SS(100, 160, d)), (1 - SS(18, 30, RiverDist(x, z) + n2 * 6)) * (1 - SS(6, 14, h)));
+        Over(w, 2, sand);
+        float rock = Mathf.Max(SS(0.48f, 0.8f, sl + n2 * 0.08f), SS(120, 175, h) * SS(-0.1f, 0.25f, n1 + n2 * 0.5f));
+        Over(w, 3, rock);
+        { float r2 = SS(-0.1f, 0.25f, Fbm(x * 0.8f + 300, z * 0.8f - 700) + SS(60, 160, h) * 0.2f); float t = w[3] * r2; w[3] -= t; w[7] += t; }   // 바위를 두 색으로 얼룩지게
+        Over(w, 4, (1 - SS(2.6f, 4.6f, RoadDist(x, z) + n2 * 1.2f)) * (1 - SS(0.35f, 0.6f, sl)));
+        float port = SS(-610, -585, x) * (1 - SS(-55, -35, x)) * (1 - SS(-245, -228, z)) * SS(2.0f, 3.0f, h);
+        Over(w, 5, Mathf.Max(1 - SS(60, 68, Vector2.Distance(p, BaseC)), port));   // v0.8c: 기지 포장은 광장(60m)까지, 벽 안쪽 띠는 풀밭
+        Over(w, 6, 1 - SS(65, 125, Vector2.Distance(p, ErosionC) + n1 * 40 + n2 * 10));
+    }
+    public static Color FarColor(float x, float z, System.Func<float, float, float> hf)
+    {
+        var w = new float[NL]; Weights(x, z, hf, w);
+        Color c = Color.black; for (int j = 0; j < NL; j++) c += LayerAvg[j].linear * w[j];
+        if (hf(x, z) < -0.5f) c = Color.Lerp(c, LayerAvg[2].linear, 0.5f);   // 물 밑은 모래빛(바다 셰이더가 덮음)
+        c.a = 1; return c;
+    }
     public static float H(float x, float z)
     {
         float d = Coast(x, z), n = Fbm(x, z);
@@ -59,7 +109,7 @@ public static class MukRegion
         float hillT = 6f * (Mathf.Floor(v) + SS(0.3f, 1.0f, fr));   // 계단 사이 경사 최대 약 33°(0.6이면 48°라 캐릭터가 못 올라감 — v0.8b 봇에서 발견)
         h = Mathf.Max(h, Mathf.Lerp(hill, hillT, 1 - SS(250, 340, hv)));
         // 지역 경계 산(서·북)
-        h += SS(540, 745, Mathf.Max(-x, z)) * (150f + n * 30f);
+        h += SS(540, 745, Mathf.Max(-x, z)) * (150f + n * 30f) * SS(0, 160, d);   // 해안에서 160m에 걸쳐 솟음(v0.8c: 바다에 바로 수직 절벽이 서던 것)
         // 이기대 절벽(남동): 해발 34m 고원이 바다에 닿는 곳에서 절벽
         float cliff = SS(100, 180, x) * SS(-160, -260, z);
         h = Mathf.Lerp(h, 34f + n * 4f, cliff * SS(0, 12, d));
@@ -115,7 +165,7 @@ public static class MukRegion
     public static readonly (string name, Vector2 p)[] Gates = { ("전진기지", BaseC + new Vector2(-40, 30)), ("부산항", new Vector2(-260, -300)), ("이기대", new Vector2(220, -300)) };
 
     // ================= 생성 =================
-    struct Obj { public string name; public PrimitiveType t; public Vector3 pos, size; public float yaw, pitch; public Material m; public bool col; }
+    struct Obj { public string name; public PrimitiveType t; public Vector3 pos, size; public float yaw, pitch; public Material m; public bool col; public string prop; public float ph; public bool hidden; }   // hidden: 충돌만(모델이 따로 보일 때)   // prop: Tripo GLB 이름(v0.8c), ph: 높이(m)
     static List<Obj> objs;
     static System.Random rng;
     static float R() => (float)rng.NextDouble();
@@ -131,6 +181,7 @@ public static class MukRegion
         var layers = TerrainLayers(out var tmat);
         objs = new List<Obj>();
         Layout();
+        Plants();
         MukSetup.L($"REGION objs={objs.Count}");
 
         // ---- 칸 씬 36개 ----
@@ -146,6 +197,10 @@ public static class MukRegion
                 var ter = tgo.GetComponent<Terrain>();
                 ter.materialTemplate = tmat; ter.allowAutoConnect = true; ter.groupingID = 7; ter.drawInstanced = true;
                 ter.heightmapPixelError = 4; ter.basemapDistance = 500; ter.shadowCastingMode = ShadowCastingMode.TwoSided;
+                // v0.8c 나무·풀
+                ter.treeDistance = 460; ter.treeBillboardDistance = 5000; ter.treeMaximumFullLODCount = 5000; ter.treeCrossFadeLength = 0;
+                ter.detailObjectDistance = 85; ter.detailObjectDensity = 1f; ter.drawTreesAndFoliage = true;
+                Vegetation(td, tx, tz);
                 int n = 0;
                 foreach (var o in objs)
                     if (o.pos.x >= x0 && o.pos.x < x0 + TILE && o.pos.z >= z0 && o.pos.z < z0 + TILE) { Spawn(o, root); n++; }
@@ -165,6 +220,7 @@ public static class MukRegion
         rig.playerGo.transform.position = spawnP;
         var camGo = MukWorld.MakeCamera(rig.playerGo.transform, 2200f, false);
         var cam = camGo.GetComponent<Camera>(); cam.clearFlags = CameraClearFlags.Skybox;
+        cam.GetUniversalAdditionalCameraData().requiresDepthTexture = true;   // 바다 수심·거품
         Volume();
 
         var sys = new GameObject("Systems");
@@ -188,7 +244,7 @@ public static class MukRegion
         list.AddRange(AllScenes().Select(p => new EditorBuildSettingsScene(p, true)));
         EditorBuildSettings.scenes = list.ToArray();
         AssetDatabase.SaveAssets();
-        MukSetup.L($"REGION done scenes={list.Count} spawn={spawnP}");
+        MukSetup.L($"REGION done scenes={list.Count} spawn={spawnP} trees={treeCount} bushes={bushCount}");
     }
 
     // ---------------- 재질 ----------------
@@ -200,42 +256,51 @@ public static class MukRegion
         mTeal = M("Teal", new Color(0.2f, 0.75f, 0.68f), 1.2f, new Color(0.15f, 0.9f, 0.8f));
         mCont1 = M("Cont1", new Color(0.75f, 0.35f, 0.2f)); mCont2 = M("Cont2", new Color(0.22f, 0.42f, 0.62f)); mCont3 = M("Cont3", new Color(0.35f, 0.55f, 0.35f));
         mCrane = M("Crane", new Color(0.85f, 0.65f, 0.2f));
-        mSea = M("Sea", new Color(0.16f, 0.4f, 0.55f), 0f, new Color(0.02f, 0.06f, 0.09f));
-        mFar = M("Far", new Color(0.5f, 0.56f, 0.5f), 0f);
+        mSea = new Material(Shader.Find("Muk/Sea")); mSea.SetTexture("_WaveTex", LoadTex($"{TexDir}/t_wave_n.png", true));
+        SaveMat(ref mSea, $"{Dir}/Mat_Sea2.mat");
+        mFar = new Material(Shader.Find("Muk/Far")); SaveMat(ref mFar, $"{Dir}/Mat_Far2.mat");
         mCrystal = AssetDatabase.LoadAssetAtPath<Material>("Assets/Resources/Muk/Toon_Crystal.mat") ?? mRed;
     }
 
-    // 지형 색: 0 땅(회녹색 바둑판) 1 모래 2 바위 3 콘크리트 — 4m 바둑판 + 선(크기 가늠용)
+    // 지형 레이어(v0.8c): Poly Haven CC0 사진 텍스처를 색 그러데이션으로 다시 칠한 그림(tools_opt\v08c\stylize.py) — Assets/Env/Terrain/t_*.jpg, *_n.png
+    const string TexDir = "Assets/Env/Terrain";
+    static Texture2D LoadTex(string p, bool normal)
+    {
+        var ti = AssetImporter.GetAtPath(p) as TextureImporter;
+        if (ti != null)
+        {
+            bool dirty = false;
+            var want = normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
+            if (ti.textureType != want) { ti.textureType = want; dirty = true; }
+            if (ti.maxTextureSize != 1024) { ti.maxTextureSize = 1024; dirty = true; }
+            if (ti.anisoLevel != 4) { ti.anisoLevel = 4; dirty = true; }
+            if (dirty) ti.SaveAndReimport();
+        }
+        else MukSetup.L("REGION missing tex " + p);
+        return AssetDatabase.LoadAssetAtPath<Texture2D>(p);
+    }
+    static void SaveMat(ref Material m, string p) { AssetDatabase.DeleteAsset(p); AssetDatabase.CreateAsset(m, p); }
     static TerrainLayer[] TerrainLayers(out Material tmat)
     {
-        TerrainLayer Make(string n, Color a, Color b)
+        var layers = new TerrainLayer[NL];
+        for (int i = 0; i < NL; i++)
         {
-            string tp = $"{Dir}/Terrain/grid_{n}.png";
-            var t = new Texture2D(256, 256, TextureFormat.RGB24, true);
-            for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++)
-                {
-                    bool chk = ((x / 128) + (y / 128)) % 2 == 0; bool line = x % 128 < 3 || y % 128 < 3;
-                    var c = chk ? a : b; if (line) c *= 0.75f; c.a = 1; t.SetPixel(x, y, c);
-                }
-            File.WriteAllBytes(tp, t.EncodeToPNG()); Object.DestroyImmediate(t);
-            AssetDatabase.ImportAsset(tp);
-            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(tp);
+            string n = LayerNames[i];
             string lp = $"{Dir}/Terrain/{n}.terrainlayer";
             var l = AssetDatabase.LoadAssetAtPath<TerrainLayer>(lp);
             if (!l) { l = new TerrainLayer(); AssetDatabase.CreateAsset(l, lp); }
-            l.diffuseTexture = tex; l.tileSize = new Vector2(8, 8); l.smoothness = 0; l.metallic = 0;
+            l.diffuseTexture = LoadTex($"{TexDir}/{n}.jpg", false);
+            l.normalMapTexture = LoadTex($"{TexDir}/{n}_n.png", true); l.normalScale = 1f;
+            l.tileSize = new Vector2(LayerTile[i], LayerTile[i]); l.smoothness = 0; l.metallic = 0;
             EditorUtility.SetDirty(l);
-            return l;
+            layers[i] = l;
         }
-        var layers = new[] {
-            Make("ground", new Color(0.46f, 0.52f, 0.42f), new Color(0.42f, 0.48f, 0.39f)),
-            Make("sand", new Color(0.86f, 0.8f, 0.64f), new Color(0.82f, 0.76f, 0.6f)),
-            Make("rock", new Color(0.42f, 0.41f, 0.42f), new Color(0.38f, 0.37f, 0.38f)),
-            Make("concrete", new Color(0.66f, 0.66f, 0.65f), new Color(0.61f, 0.61f, 0.6f)),
-        };
         string mp = $"{Dir}/Terrain/TerrainLit.mat";
         tmat = AssetDatabase.LoadAssetAtPath<Material>(mp);
         if (!tmat) { tmat = new Material(Shader.Find("Universal Render Pipeline/Terrain/Lit")); AssetDatabase.CreateAsset(tmat, mp); }
+        tmat.EnableKeyword("_NORMALMAP");
+        tmat.SetFloat("_EnableInstancedPerPixelNormal", 1); tmat.EnableKeyword("_TERRAIN_INSTANCED_PERPIXEL_NORMAL");
+        EditorUtility.SetDirty(tmat);
         return layers;
     }
 
@@ -252,25 +317,179 @@ public static class MukRegion
         for (int j = 0; j < HRES; j++) for (int i = 0; i < HRES; i++) hs[j, i] = Mathf.Clamp01((H(x0 + i * step, z0 + j * step) - YMIN) / YSIZE);
         td.SetHeights(0, 0, hs);
         td.terrainLayers = layers; td.alphamapResolution = ARES;
-        var am = new float[ARES, ARES, 4];
+        var am = new float[ARES, ARES, NL]; var w = new float[NL];
         float as_ = TILE / ARES;
         for (int j = 0; j < ARES; j++) for (int i = 0; i < ARES; i++)
             {
-                float x = x0 + (i + 0.5f) * as_, z = z0 + (j + 0.5f) * as_;
-                float h = H(x, z), d = Coast(x, z);
-                float sl = Mathf.Max(Mathf.Abs(H(x + 2, z) - H(x - 2, z)), Mathf.Abs(H(x, z + 2) - H(x, z - 2))) / 4f;   // 기울기(높이/거리)
-                var p = new Vector2(x, z);
-                float sand = (h < 3.2f && d < 140) || RiverDist(x, z) < 30 ? 1 : 0;
-                float concrete = (Vector2.Distance(p, BaseC) < 95 || (x < -40 && x > -580 && z < -230 && h > 2.5f && h < 6)) ? 1 : 0;
-                float rock = SS(0.55f, 0.9f, sl);
-                float w0 = 1, w1 = sand, w2 = rock, w3 = concrete * (1 - rock);
-                if (sand > 0) w0 = 0; if (concrete > 0) { w0 = 0; w1 = 0; }
-                float s = w0 + w1 + w2 + w3 + 1e-4f;
-                am[j, i, 0] = w0 / s; am[j, i, 1] = w1 / s; am[j, i, 2] = w2 / s; am[j, i, 3] = w3 / s;
+                Weights(x0 + (i + 0.5f) * as_, z0 + (j + 0.5f) * as_, H, w);
+                float s = 1e-4f; for (int k = 0; k < NL; k++) s += w[k];
+                for (int k = 0; k < NL; k++) am[j, i, k] = w[k] / s;
             }
         td.SetAlphamaps(0, 0, am);
         EditorUtility.SetDirty(td);
         return td;
+    }
+
+    // ---------------- 식생(v0.8c): 나무(Blender 생성 GLB → 합친 메시 프리팹, 지형 나무) + 풀(지형 디테일, 인스턴싱) ----------------
+    static GameObject[] treePf; static float[] treeR;   // 프리팹, 충돌/간격 반지름
+    static readonly string[] TreeNames = { "kr_pine_a", "kr_pine_b", "kr_tree_a", "kr_tree_b", "kr_bush_a", "kr_bush_b", "kr_deadtree" };
+    static GameObject grassGreen, grassDry;
+    static List<Vector3> blockers;   // 나무를 두지 않을 곳(xz, 반지름)
+    static void Plants()
+    {
+        string dir = $"{Dir}/Plants"; Directory.CreateDirectory(dir);
+        farTrees.Clear(); treeCount = bushCount = 0;
+        treePf = new GameObject[TreeNames.Length]; treeR = new float[TreeNames.Length];
+        for (int i = 0; i < TreeNames.Length; i++)
+        {
+            var src = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Env/Korean/{TreeNames[i]}.glb");
+            if (!src) { MukSetup.L("REGION missing tree " + TreeNames[i]); continue; }
+            var tmp = (GameObject)PrefabUtility.InstantiatePrefab(src);
+            var cis = new List<CombineInstance>(); Texture tex = null;
+            foreach (var mf in tmp.GetComponentsInChildren<MeshFilter>())
+            {
+                cis.Add(new CombineInstance { mesh = mf.sharedMesh, transform = tmp.transform.worldToLocalMatrix * mf.transform.localToWorldMatrix });
+                var r = mf.GetComponent<Renderer>();
+                if (!tex && r && r.sharedMaterial) foreach (var p in r.sharedMaterial.GetTexturePropertyNames()) { var t = r.sharedMaterial.GetTexture(p); if (t && (p.ToLowerInvariant().Contains("basecolor") || p.ToLowerInvariant().Contains("maintex"))) { tex = t; break; } }
+            }
+            var mesh = new Mesh { name = TreeNames[i] }; mesh.CombineMeshes(cis.ToArray(), true, true); mesh.RecalculateBounds();
+            Object.DestroyImmediate(tmp);
+            string mp = $"{dir}/{TreeNames[i]}_mesh.asset"; AssetDatabase.DeleteAsset(mp); AssetDatabase.CreateAsset(mesh, mp);
+            if (tex) tex = MukWorld.PropTex(TreeNames[i], tex);
+            bool leafy = !TreeNames[i].Contains("dead");
+            var mat = MukSetup.Toon($"{dir}/M_{TreeNames[i]}.mat", tex, Color.white, leafy ? new Color(0.6f, 0.66f, 0.74f) : new Color(0.6f, 0.55f, 0.65f), TreeNames[i].Contains("bush") ? 1.0f : 1.3f);
+            mat.enableInstancing = true; EditorUtility.SetDirty(mat);
+            var go = new GameObject(TreeNames[i]);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = mat; mr.shadowCastingMode = ShadowCastingMode.On;
+            bool bush = TreeNames[i].Contains("bush");
+            if (!bush) { var cc = go.AddComponent<CapsuleCollider>(); cc.radius = 0.45f; cc.height = 5f; cc.center = new Vector3(0, 2.5f, 0); }
+            treeR[i] = bush ? 1.2f : 3.2f;
+            treePf[i] = PrefabUtility.SaveAsPrefabAsset(go, $"{dir}/{TreeNames[i]}.prefab"); Object.DestroyImmediate(go);
+        }
+        grassGreen = GrassPrefab(dir, "grass_green", new Color(0.2f, 0.31f, 0.13f), new Color(0.42f, 0.56f, 0.24f), new Color(0.54f, 0.58f, 0.27f), 0.48f);
+        grassDry = GrassPrefab(dir, "grass_dry", new Color(0.32f, 0.34f, 0.15f), new Color(0.6f, 0.6f, 0.33f), new Color(0.5f, 0.56f, 0.26f), 0.32f);
+        blockers = new List<Vector3>();
+        foreach (var o in objs) if (o.name != "Crystal") blockers.Add(new Vector3(o.pos.x, o.pos.z, Mathf.Max(o.size.x, o.size.z) * 0.6f + 3f));
+        foreach (var g in Gates) blockers.Add(new Vector3(g.p.x, g.p.y, 8));
+    }
+    // 풀 덤불 메시: 반지름 0.35m 안에 잎 9장, 잎마다 3마디(끝으로 갈수록 가늘고 휘어짐). uv.y = 높이 비율(셰이더 색·바람)
+    static GameObject GrassPrefab(string dir, string name, Color root, Color tip, Color varc, float hgt)
+    {
+        var r = new System.Random(name.GetHashCode());
+        var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>();
+        for (int b = 0; b < 9; b++)
+        {
+            float a = (float)r.NextDouble() * Mathf.PI * 2, rad = (float)r.NextDouble() * 0.3f;
+            var c = new Vector3(Mathf.Cos(a) * rad, 0, Mathf.Sin(a) * rad);
+            float face = (float)r.NextDouble() * Mathf.PI * 2; var side = new Vector3(Mathf.Cos(face), 0, Mathf.Sin(face));
+            var lean = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (0.12f + (float)r.NextDouble() * 0.15f);
+            float h = hgt * (0.6f + (float)r.NextDouble() * 0.6f), w = 0.05f + (float)r.NextDouble() * 0.03f;
+            int i0 = v.Count;
+            for (int k = 0; k <= 3; k++)
+            {
+                float t = k / 3f; var p = c + Vector3.up * h * t + lean * t * t * h;
+                float ww = w * (1 - t * 0.85f);
+                if (k < 3) { v.Add(p - side * ww); v.Add(p + side * ww); uv.Add(new Vector2(0, t)); uv.Add(new Vector2(1, t)); }
+                else { v.Add(p); uv.Add(new Vector2(0.5f, 1)); }
+            }
+            for (int k = 0; k < 2; k++) { int q = i0 + k * 2; tri.AddRange(new[] { q, q + 2, q + 1, q + 1, q + 2, q + 3 }); }
+            tri.AddRange(new[] { i0 + 4, i0 + 6, i0 + 5 });
+        }
+        var m = new Mesh { name = name }; m.SetVertices(v); m.SetUVs(0, uv); m.SetTriangles(tri, 0);
+        m.normals = Enumerable.Repeat(Vector3.up, v.Count).ToArray(); m.RecalculateBounds();
+        string mp = $"{dir}/{name}_mesh.asset"; AssetDatabase.DeleteAsset(mp); AssetDatabase.CreateAsset(m, mp);
+        var mat = new Material(Shader.Find("Muk/Grass")) { enableInstancing = true };
+        mat.SetColor("_Root", root); mat.SetColor("_Tip", tip); mat.SetColor("_Var", varc);
+        string matp = $"{dir}/M_{name}.mat"; AssetDatabase.DeleteAsset(matp); AssetDatabase.CreateAsset(mat, matp);
+        var go = new GameObject(name); go.AddComponent<MeshFilter>().sharedMesh = m;
+        var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = mat; mr.shadowCastingMode = ShadowCastingMode.Off;
+        var pf = PrefabUtility.SaveAsPrefabAsset(go, $"{dir}/{name}.prefab"); Object.DestroyImmediate(go);
+        return pf;
+    }
+    static bool Blocked(float x, float z, float pad)
+    {
+        foreach (var b in blockers) { float dx = x - b.x, dz = z - b.y, rr = b.z + pad; if (dx * dx + dz * dz < rr * rr) return true; }
+        return false;
+    }
+    public static int treeCount, bushCount;
+    static readonly Dictionary<int, List<Vector4>> farTrees = new Dictionary<int, List<Vector4>>();   // v0.8c: 먼 경치용 나무 자리(칸별) — x, 땅높이, z, 크기(+소나무/-활엽수)
+    static void Vegetation(TerrainData td, int tx, int tz)
+    {
+        if (treePf == null) return;
+        float x0 = X0 + tx * TILE, z0 = Z0 + tz * TILE;
+        var protos = new List<TreePrototype>(); var idx = new int[TreeNames.Length];
+        for (int i = 0; i < TreeNames.Length; i++) { idx[i] = -1; if (treePf[i]) { idx[i] = protos.Count; protos.Add(new TreePrototype { prefab = treePf[i] }); } }
+        td.treePrototypes = protos.ToArray();
+        var rr = new System.Random(1000 + tx * 31 + tz * 7);
+        float Rn() => (float)rr.NextDouble();
+        var list = new List<TreeInstance>(); var w = new float[NL];
+        var placed = new List<Vector3>();
+        bool Near(float x, float z, float r) { foreach (var p in placed) { float dx = x - p.x, dz = z - p.y; if (dx * dx + dz * dz < (r + p.z) * (r + p.z)) return true; } return false; }
+        void Put(int kind, float x, float z, float s)
+        {
+            if (idx[kind] < 0) return;
+            float y = (H(x, z) - YMIN) / YSIZE;
+            list.Add(new TreeInstance { prototypeIndex = idx[kind], position = new Vector3((x - x0) / TILE, y, (z - z0) / TILE), widthScale = s, heightScale = s * (0.9f + Rn() * 0.2f), rotation = Rn() * Mathf.PI * 2, color = Color.white, lightmapColor = Color.white });
+            placed.Add(new Vector3(x, z, treeR[kind] * s * 0.6f));
+            if (kind >= 4 && kind <= 5) bushCount++; else treeCount++;
+            if (kind <= 3) { int key = tz * NX + tx; if (!farTrees.TryGetValue(key, out var ft)) farTrees[key] = ft = new List<Vector4>(); ft.Add(new Vector4(x, H(x, z), z, kind < 2 ? s : -s)); }
+        }
+        const float G = 6.5f;
+        for (float gz = z0 + G * 0.5f; gz < z0 + TILE; gz += G)
+            for (float gx = x0 + G * 0.5f; gx < x0 + TILE; gx += G)
+            {
+                float x = gx + (Rn() - 0.5f) * G * 0.9f, z = gz + (Rn() - 0.5f) * G * 0.9f;
+                float h = H(x, z); if (h < 1.0f) continue;
+                Weights(x, z, H, w);
+                if (w[2] > 0.4f || w[4] > 0.15f || w[5] > 0.1f) continue;        // 모래·길·포장 위엔 없음
+                float slope = Mathf.Max(Mathf.Abs(H(x + 2, z) - H(x - 2, z)), Mathf.Abs(H(x, z + 2) - H(x, z - 2))) / 4f;
+                if (slope > 0.75f) continue;
+                var p = new Vector2(x, z);
+                if (Vector2.Distance(p, BaseC) < 105 || RiverDist(x, z) < 26 || RoadDist(x, z) < 7) continue;
+                float forest = SS(0.02f, 0.3f, Fbm(x * 1.4f + 900, z * 1.4f + 400));
+                float coast = Coast(x, z);
+                float ero = w[6];
+                if (ero > 0.3f) { if (Rn() < 0.06f && !Blocked(x, z, 2)) Put(6, x, z, 0.8f + Rn() * 0.5f); continue; }
+                float pTree = forest * 0.55f + (coast < 220 ? 0.12f : 0.03f) + SS(30, 120, h) * 0.12f;
+                pTree *= (1 - (w[3] + w[7]) * 0.8f) * (1 - SS(0.45f, 0.75f, slope));
+                float rnd = Rn();
+                if (rnd < pTree)
+                {
+                    if (Blocked(x, z, 3) || Near(x, z, 2.5f)) continue;
+                    bool pineZone = coast < 260 || h > 40 || Fbm(x * 0.8f, z * 0.8f) > 0.12f;   // 해안·산은 소나무, 평지는 활엽수 섞임
+                    int kind = pineZone ? (Rn() < 0.8f ? (Rn() < 0.5f ? 0 : 1) : (Rn() < 0.5f ? 2 : 3)) : (Rn() < 0.75f ? (Rn() < 0.5f ? 2 : 3) : (Rn() < 0.5f ? 0 : 1));
+                    Put(kind, x, z, 0.75f + Rn() * 0.5f);
+                }
+                else if (rnd < pTree + 0.07f + forest * 0.15f)
+                {
+                    if (Blocked(x, z, 1) || Near(x, z, 0.8f)) continue;
+                    Put(Rn() < 0.5f ? 4 : 5, x, z, 0.7f + Rn() * 0.8f);
+                }
+            }
+        td.SetTreeInstances(list.ToArray(), true);
+
+        // 풀: 1m 칸마다 덤불 수(0~3)
+        if (!grassGreen) return;
+        const int DR = 256;
+        td.SetDetailScatterMode(DetailScatterMode.InstanceCountMode);
+        td.SetDetailResolution(DR, 32);
+        DetailPrototype DP(GameObject pf) => new DetailPrototype { usePrototypeMesh = true, prototype = pf, renderMode = DetailRenderMode.VertexLit, useInstancing = true, minWidth = 0.8f, maxWidth = 1.4f, minHeight = 0.7f, maxHeight = 1.35f, noiseSpread = 0.4f, healthyColor = Color.white, dryColor = Color.white };
+        td.detailPrototypes = new[] { DP(grassGreen), DP(grassDry) };
+        var g0 = new int[DR, DR]; var g1 = new int[DR, DR];
+        float cs = TILE / DR;
+        for (int j = 0; j < DR; j++) for (int i = 0; i < DR; i++)
+            {
+                float x = x0 + (i + 0.5f) * cs, z = z0 + (j + 0.5f) * cs;
+                Weights(x, z, H, w);
+                float h = H(x, z); if (h < 0.8f) continue;
+                float bare = Mathf.Max(w[2], Mathf.Max(w[3] + w[7], Mathf.Max(w[4], Mathf.Max(w[5], w[6]))));
+                if (bare > 0.35f) continue;
+                float patch = 0.55f + 0.45f * SS(-0.15f, 0.2f, Fbm(x * 3.1f + 70, z * 3.1f - 50));
+                float a = w[0] * patch * 2.8f, b = w[1] * patch * 1.3f;   // v0.8c: 마른 풀은 밀밭처럼 보여 줄임
+                g0[j, i] = Mathf.FloorToInt(a + Rn()); g1[j, i] = Mathf.FloorToInt(b + Rn());
+            }
+        td.SetDetailLayer(0, 0, 0, g0); td.SetDetailLayer(0, 0, 1, g1);
     }
 
     // ---------------- 배치(그레이박스 물체) ----------------
@@ -279,8 +498,23 @@ public static class MukRegion
         float gy = H(x, z);
         objs.Add(new Obj { name = n, t = t, pos = new Vector3(x, gy + yOff, z), size = size, yaw = yaw, m = m, col = col });
     }
+    // v0.8c: Tripo 모델 배치. 바닥은 발자국 안 지형의 가장 낮은 곳 - sink(비탈에서 뜨지 않게, 오르막 쪽은 땅에 묻힘)
+    static void AddProp(string n, string prop, float x, float z, float height, Vector3 foot, float yaw, float sink = 0.3f, bool col = true, float fixedY = float.NaN)
+    {
+        float r = Mathf.Max(foot.x, foot.z) * 0.5f, gy = H(x, z);
+        if (float.IsNaN(fixedY)) { for (int i = 0; i < 8; i++) { float a = i * Mathf.PI / 4; gy = Mathf.Min(gy, H(x + Mathf.Cos(a) * r, z + Mathf.Sin(a) * r)); } }
+        else gy = fixedY;
+        objs.Add(new Obj { name = n, prop = prop, ph = height, pos = new Vector3(x, gy - sink, z), size = new Vector3(foot.x, height, foot.z), yaw = yaw, col = col });
+    }
     static void Spawn(Obj o, Transform parent)
     {
+        if (o.prop != null)
+        {
+            var pg = MukWorld.Prop(o.prop, o.pos, o.ph, o.yaw, parent, o.col, 999f);
+            if (pg) { pg.name = o.name; foreach (var t in pg.GetComponentsInChildren<Transform>()) t.gameObject.isStatic = true; return; }
+            MukSetup.L("REGION missing prop " + o.prop);
+            o.t = PrimitiveType.Cube; o.m = mHouse; o.pos.y += o.ph * 0.5f - o.size.y * 0.5f;
+        }
         var go = GameObject.CreatePrimitive(o.t); go.name = o.name; go.transform.SetParent(parent, false);
         var s = o.size; float halfH = s.y * 0.5f;
         go.transform.position = o.pos + Vector3.up * halfH;
@@ -288,6 +522,7 @@ public static class MukRegion
         go.transform.localScale = o.t == PrimitiveType.Cylinder ? new Vector3(s.x, s.y * 0.5f, s.z) : s;
         go.GetComponent<Renderer>().sharedMaterial = o.m;
         if (!o.col) Object.DestroyImmediate(go.GetComponent<Collider>());
+        if (o.hidden) Object.DestroyImmediate(go.GetComponent<Renderer>());
         go.isStatic = true;
     }
 
@@ -295,49 +530,75 @@ public static class MukRegion
     {
         // 전진기지: 외벽(남쪽 문), 지휘 탑, 막사, 이음문
         var b = BaseC;
-        for (int k = 0; k < 24; k++)
+        for (int k = 0; k < 44; k++)
         {
-            float a = k / 24f * Mathf.PI * 2; float ad = a * Mathf.Rad2Deg; if (Mathf.Abs(Mathf.DeltaAngle(ad, Mathf.Round(ad / 90) * 90)) < 18) continue;   // 동서남북 문
-            Add("BaseWall", PrimitiveType.Cube, b.x + Mathf.Cos(a) * 80, b.y + Mathf.Sin(a) * 80, new Vector3(22, 6, 2), 90 - a * Mathf.Rad2Deg, mConcrete, -1f);
+            float a = k / 44f * Mathf.PI * 2; float ad = a * Mathf.Rad2Deg; if (Mathf.Abs(Mathf.DeltaAngle(ad, Mathf.Round(ad / 90) * 90)) < 18) continue;   // 동서남북 문
+            AddProp("BaseWall", "kr_basewall", b.x + Mathf.Cos(a) * 80, b.y + Mathf.Sin(a) * 80, 5.35f, new Vector3(12, 0, 2), 90 - a * Mathf.Rad2Deg, 0.6f);   // v0.8c Blender 방벽(12m)
         }
-        Add("CommandTower", PrimitiveType.Cube, b.x, b.y + 30, new Vector3(10, 18, 10), 0, mWarehouse);
-        Add("CommandTop", PrimitiveType.Cube, b.x, b.y + 30, new Vector3(13, 3, 13), 0, mRed, 18);
-        for (int k = 0; k < 4; k++) Add("Barrack", PrimitiveType.Cube, b.x - 45 + k * 20, b.y - 30, new Vector3(14, 5, 9), 0, mHouse2);
-        for (int k = 0; k < 3; k++) Add("Tent", PrimitiveType.Cube, b.x + 40, b.y + 10 - k * 16, new Vector3(9, 4, 7), 15, mWhite);
-        // 이음문(그레이박스: 기둥 두 개 + 위 돌 + 청록 판)
-        foreach (var g in Gates)
+        // v0.8c: Tripo 모델(지휘탑·막사·이음문)
+        AddProp("CommandTower", "kr_outpost_tower", b.x, b.y + 30, 21f, new Vector3(10, 0, 10), 180f, 0.2f);
+        for (int k = 0; k < 4; k++) AddProp("Barrack", "kr_barracks", b.x - 45 + k * 20, b.y - 30, 5.5f, new Vector3(16, 0, 9), 90f, 0.2f);
+        for (int k = 0; k < 3; k++) AddProp("Barrack", "kr_barracks", b.x + 42, b.y + 10 - k * 18, 5.0f, new Vector3(9, 0, 14), 180f + (k - 1) * 4f, 0.2f);
+        foreach (var g in Gates) AddProp("Ieummun", "kr_ieummun", g.p.x, g.p.y, 7.5f, new Vector3(6, 0, 3), 0f, 0.15f);
+        // v0.8c: 기지 채움(Blender 소품) — 문마다 깃대 2·방호벽·모래주머니, 광장 가로등 고리, 트럭, 보급 상자
+        for (int gi = 0; gi < 4; gi++)
         {
-            Add("GatePillarL", PrimitiveType.Cube, g.p.x - 2.4f, g.p.y, new Vector3(1.2f, 6, 1.2f), 0, mStone);
-            Add("GatePillarR", PrimitiveType.Cube, g.p.x + 2.4f, g.p.y, new Vector3(1.2f, 6, 1.2f), 0, mStone);
-            Add("GateTop", PrimitiveType.Cube, g.p.x, g.p.y, new Vector3(6.4f, 1, 1.4f), 0, mStone, 6);
-            Add("GateGlow", PrimitiveType.Cube, g.p.x, g.p.y, new Vector3(3.6f, 5.2f, 0.15f), 0, mTeal, 0.3f, false);
+            float a = gi * Mathf.PI / 2; var dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a)); var lat = new Vector2(-dir.y, dir.x);
+            float yawOut = Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg;   // 바깥을 봄
+            foreach (int sd in new[] { -1, 1 })
+            {
+                var fp = b + dir * 74 + lat * sd * 16; AddProp("Flag", "kr_flagpole", fp.x, fp.y, 10.2f, new Vector3(1.2f, 0, 1.2f), yawOut + 90, 0.2f);
+                var bp = b + dir * 86 + lat * sd * 11; AddProp("Barrier", "kr_barrier", bp.x, bp.y, 1.06f, new Vector3(3, 0, 0.6f), yawOut + 90, 0.05f);
+                var sp = b + dir * 92 + lat * sd * 19; AddProp("Sandbag", "kr_sandbag", sp.x, sp.y, 0.9f, new Vector3(4, 0, 1), yawOut + 180 - sd * 12, 0.05f);
+            }
         }
+        for (int k = 0; k < 12; k++)
+        {
+            float a = (k + 0.5f) / 12f * Mathf.PI * 2; var lp = b + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 58;
+            AddProp("Lamp", "kr_lamp", lp.x, lp.y, 7.05f, new Vector3(0.5f, 0, 0.5f), Mathf.Atan2(Mathf.Cos(a), Mathf.Sin(a)) * Mathf.Rad2Deg, 0.2f);   // 팔이 광장 쪽
+        }
+        for (int k = 0; k < 3; k++) AddProp("Truck", "kr_truck", b.x + 28 + k * 5, b.y - 52, 3.38f, new Vector3(2.5f, 0, 7), 180f + (R() - 0.5f) * 6, 0.1f);
+        for (int k = 0; k < 6; k++) { var cp = b + new Vector2(-55 + (k % 3) * 4.5f, 18 + (k / 3) * 4f); AddProp("Crates", "kr_crates", cp.x, cp.y, 1.9f + R() * 0.3f, new Vector3(2.4f, 0, 2), R() * 20 - 10, 0.05f); }
         // 해운대 해변: 망루·파라솔·데크
-        for (int k = 0; k < 6; k++) { float z = 160 + k * 50; float x = 335 - 40 - (z > 200 && z < 400 ? 40 : 0) - 30; Add("Lifeguard", PrimitiveType.Cube, x, z, new Vector3(2.5f, 5, 2.5f), 0, mRed); }
-        for (int k = 0; k < 30; k++) { float z = 150 + R() * 280, x = 250 + R() * 50; Add("Parasol", PrimitiveType.Cylinder, x, z, new Vector3(3, 0.3f, 3), 0, k % 2 == 0 ? mRed : mHouse2, 2.4f, false); Add("Pole", PrimitiveType.Cylinder, x, z, new Vector3(0.12f, 2.4f, 0.12f), 0, mWhite, 0, false); }
-        for (int k = 0; k < 10; k++) Add("Boardwalk", PrimitiveType.Cube, 210, 140 + k * 30, new Vector3(8, 0.4f, 30), 0, mWood, 0.2f);
+        for (int k = 0; k < 6; k++) { float z = 160 + k * 50; float x = 335 - 40 - (z > 200 && z < 400 ? 40 : 0) - 30; AddProp("Lifeguard", "kr_lifeguard", x, z, 6.5f, new Vector3(3, 0, 3), 90f, 0.1f); }   // 바다(동쪽)를 봄
+        for (int k = 0; k < 30; k++) { float z = 150 + R() * 280, x = 250 + R() * 50; AddProp("Parasol", k % 2 == 0 ? "kr_parasol_red" : "kr_parasol_teal", x, z, 2.55f, new Vector3(3, 0, 3), R() * 360f, 0.05f, false); }
+        for (int k = 0; k < 30; k++) { float bz = 140 + k * 10 - 15 + 5; AddProp("Boardwalk", "kr_boardwalk", 210, bz, 0.9f, new Vector3(4, 0, 10), 0f, 0f, false, H(210, bz) + 0.12f - 0.9f); }   // v0.8c 나무 데크(10m 칸)
         // 수영강 다리 2개(강 방향에 수직)
         Bridge(BridgeA); Bridge(BridgeB);
         // 이기대 절벽: 등대, 난간, 정자
-        Add("Lighthouse", PrimitiveType.Cylinder, 280, -390, new Vector3(5, 22, 5), 0, mWhite);
-        Add("LighthouseTop", PrimitiveType.Cylinder, 280, -390, new Vector3(6, 3, 6), 0, mRed, 22);
-        Add("Pavilion", PrimitiveType.Cube, 200, -330, new Vector3(8, 0.6f, 8), 0, mWood, 4);
-        for (int k = 0; k < 4; k++) Add("PavPost", PrimitiveType.Cube, 200 + (k % 2 == 0 ? -3.5f : 3.5f), -330 + (k < 2 ? -3.5f : 3.5f), new Vector3(0.5f, 4, 0.5f), 0, mWood);
+        AddProp("Lighthouse", "kr_lighthouse", 280, -390, 16f, new Vector3(6, 0, 6), 210f, 0.3f);
+        AddProp("Pavilion", "kr_pavilion", 200, -330, 7f, new Vector3(8, 0, 8), 200f, 0.25f);
         // 부산항: 창고 두 줄 사이 길, 컨테이너 더미, 크레인
-        for (int k = 0; k < 6; k++) { Add("Warehouse", PrimitiveType.Cube, -520 + k * 80, -390, new Vector3(50, 12, 26), 0, mWarehouse); Add("WRoof", PrimitiveType.Cube, -520 + k * 80, -390, new Vector3(52, 1.5f, 28), 0, mRoof, 12); }
-        for (int k = 0; k < 5; k++) { Add("Warehouse", PrimitiveType.Cube, -500 + k * 85, -270, new Vector3(44, 10, 22), 0, mWarehouse); Add("WRoof", PrimitiveType.Cube, -500 + k * 85, -270, new Vector3(46, 1.5f, 24), 0, mRoof, 10); }
+        for (int k = 0; k < 6; k++) AddProp("Warehouse", "kr_warehouse", -520 + k * 80, -390, 12f, new Vector3(40, 0, 22), k % 2 == 0 ? 90f : 270f, 0.2f);   // 모델 긴 축이 z → 90°로 동서 방향
+        for (int k = 0; k < 5; k++) AddProp("Warehouse", "kr_warehouse", -500 + k * 85, -270, 10.5f, new Vector3(36, 0, 20), k % 2 == 0 ? 90f : 270f, 0.2f);
+        // 부두에 묶인 어선(물 위, 충돌 없음)
+        for (int k = 0; k < 7; k++) { float x = -560 + k * 70 + R() * 15; float z = -440; for (int t = 0; t < 40 && Coast(x, z) > -6; t++) z -= 2; AddProp("Boat", "kr_boat", x, z - 4, 4.5f, new Vector3(9, 0, 3), 80f + R() * 20f, 0f, false, -0.6f); }
         var conts = new[] { mCont1, mCont2, mCont3 };
         for (int k = 0; k < 40; k++)
         {
             float x = -540 + (k % 10) * 46 + R() * 8, z = -318 - (k / 10) * 4.5f + (k / 20) * 30;
             int stack = 1 + (int)(R() * 3);
-            for (int s = 0; s < stack; s++) Add("Container", PrimitiveType.Cube, x, z, new Vector3(12, 2.6f, 2.5f), 0, conts[(k + s) % 3], s * 2.6f);
+            string[] cn = { "kr_cont_red", "kr_cont_blue", "kr_cont_green" }; float g0 = H(x, z);
+            for (int s = 0; s < stack; s++) AddProp("Container", cn[(k + s) % 3], x, z, 2.6f, new Vector3(12, 0, 2.5f), (R() - 0.5f) * 4f, 0f, true, g0 + s * 2.6f);
         }
+        // v0.8c: 비어 보이던 동쪽·서쪽 항만에 컨테이너 무리 추가(창고 줄 z -390/-270 사이)
+        for (int c = 0; c < 10; c++)
+        {
+            float cx = -580 + c * 55 + R() * 10, cz = -352 + R() * 8; string[] cn2 = { "kr_cont_red", "kr_cont_blue", "kr_cont_green" };
+            for (int r = 0; r < 3; r++)
+            {
+                float x = cx, z = cz + r * 2.7f; float g0 = H(x, z); int st = 1 + (int)(R() * 3);
+                for (int s2 = 0; s2 < st; s2++) AddProp("Container", cn2[(c + r + s2) % 3], x, z, 2.6f, new Vector3(12, 0, 2.5f), 90f * (c % 2) + (R() - 0.5f) * 3f, 0f, true, g0 + s2 * 2.6f);
+            }
+        }
+        // v0.8c: 항만 가로등(창고 줄 사이 길 양쪽)·트럭·상자 더미
+        for (int k = 0; k < 14; k++) { float x = -560 + k * 38; AddProp("Lamp", "kr_lamp", x, -306, 7.05f, new Vector3(0.5f, 0, 0.5f), 180f, 0.2f); AddProp("Lamp", "kr_lamp", x + 19, -372, 7.05f, new Vector3(0.5f, 0, 0.5f), 0f, 0.2f); }
+        for (int k = 0; k < 6; k++) AddProp("Truck", "kr_truck", -545 + k * 82 + R() * 10, -292, 3.38f, new Vector3(2.5f, 0, 7), 90f + (R() - 0.5f) * 10, 0.1f);
+        for (int k = 0; k < 16; k++) { float x = -560 + R() * 500, z = (k % 2 == 0 ? -376 : -284) + R() * 4; AddProp("Crates", "kr_crates", x, z, 1.8f + R() * 0.4f, new Vector3(2.4f, 0, 2), R() * 360f, 0.05f); }
         for (int k = 0; k < 3; k++)
         {
             float x = -450 + k * 170, z = -440;
-            Add("CraneLegA", PrimitiveType.Cube, x - 8, z, new Vector3(2, 30, 2), 0, mCrane); Add("CraneLegB", PrimitiveType.Cube, x + 8, z, new Vector3(2, 30, 2), 0, mCrane);
-            Add("CraneBoom", PrimitiveType.Cube, x, z - 10, new Vector3(4, 3, 50), 0, mCrane, 30);
+            AddProp("Crane", "kr_crane", x, z, 34f, new Vector3(18, 0, 8), 180f, 0.3f, false);   // 붐이 바다(남쪽)로
         }
         // 산복도로 마을: 남북 큰 길(x=-430) 양옆 계단식 집
         for (int k = 0; k < 70; k++)
@@ -345,27 +606,46 @@ public static class MukRegion
             float a = R() * Mathf.PI * 2, r = 30 + R() * 200;
             float x = VillageC.x + Mathf.Cos(a) * r, z = VillageC.y + Mathf.Sin(a) * r;
             if (Mathf.Abs(x - VillageC.x) < 18) continue;   // 큰 길
-            Add("House", PrimitiveType.Cube, x, z, new Vector3(7 + R() * 5, 5 + R() * 4, 7 + R() * 5), Mathf.Round(R() * 4) * 90 + R() * 10, k % 3 == 0 ? mHouse2 : mHouse, -1.5f);
+            // v0.8c: Tripo 집 3종(파랑 2층·크림 단층·분홍 3층), 언덕 아래(마을 바깥쪽)를 바라봄
+            int kind = (int)(R() * 3); float face = Mathf.Atan2(x - VillageC.x, z - VillageC.y) * Mathf.Rad2Deg + (R() - 0.5f) * 30f;
+            if (kind == 0) AddProp("House", "kr_house_a", x, z, 7.5f + R(), new Vector3(8, 0, 7), face, 0.4f);
+            else if (kind == 1) AddProp("House", "kr_house_b", x, z, 5.5f + R() * 0.8f, new Vector3(8, 0, 6), face, 0.4f);
+            else AddProp("House", "kr_house_c", x, z, 10f + R() * 1.5f, new Vector3(5, 0, 5), face, 0.4f);
         }
+        // 프롤로그 소품 재사용: 전봇대(길가), 포장마차(해변 입구), 스쿠터·쓰레기통(마을 큰길)
+        foreach (var rd in Roads)
+            for (int i = 0; i + 1 < rd.Length; i++)
+            {
+                var d = rd[i + 1] - rd[i]; int n = Mathf.FloorToInt(d.magnitude / 32f); var side = new Vector2(d.y, -d.x).normalized;
+                for (int k = 1; k <= n; k++) { var p = rd[i] + d * (k / (float)(n + 1)) + side * 5.2f; if (RiverDist(p.x, p.y) < 30 || H(p.x, p.y) < 1) continue; AddProp("Pole", "kr_pole", p.x, p.y, 8.6f, new Vector3(1, 0, 1), Mathf.Atan2(d.x, d.y) * Mathf.Rad2Deg, 0.2f); }
+            }
+        AddProp("Pocha", "kr_pocha", 252, 268, 2.7f, new Vector3(4, 0, 3), 135f, 0.1f);
+        for (int k = 0; k < 8; k++) { float z = VillageC.y - 240 + k * 30, x = VillageC.x + (k % 2 == 0 ? 11 : -11); AddProp(k % 3 == 0 ? "Scooter" : "Trash", k % 3 == 0 ? "kr_scooter" : "kr_trash", x, z, k % 3 == 0 ? 1.25f : 1.05f, new Vector3(1.5f, 0, 1.5f), (k % 2 == 0 ? -90 : 90) + R() * 20, 0.05f); }
         // 침식 구역: 붉은 결정 무리
         for (int k = 0; k < 40; k++)
         {
             float a = R() * Mathf.PI * 2, r = R() * 110;
             float x = ErosionC.x + Mathf.Cos(a) * r, z = ErosionC.y + Mathf.Sin(a) * r;
             float s = 1.5f + R() * 4;
-            Add("Crystal", PrimitiveType.Cube, x, z, new Vector3(s * 0.5f, s * 2.2f, s * 0.5f), R() * 90, mCrystal, -0.5f);
+            AddProp("Crystal", "kr_crystal", x, z, s * 1.6f, new Vector3(s, 0, s), R() * 360, 0.3f, s > 3f);
         }
-        // 길 표시(콘크리트 판): 기지 → 다리 → 해변, 기지 → 항구, 기지 → 마을
-        Road(BaseC + new Vector2(0, -80), new Vector2(-300, -330)); Road(BaseC + new Vector2(-60, 40), new Vector2(-430, 150)); Road(BaseC + new Vector2(70, 20), new Vector2(185, 235));
+        // 길은 v0.8c부터 상자가 아니라 지형 '흙길' 레이어로 칠함(Roads, Weights)
     }
 
+    const float BridgeSegH = 11.81f, BridgeSegBelow = 10.5f;   // kr_bridge_seg 높이·상판 아래 길이(Blender 출력으로 확인)
     static void Bridge(Vector2 c)
     {
         var axis = BridgeAxis(c, out float yaw);   // 강에 수직
         float hA = H(c.x + axis.x * 45, c.y + axis.y * 45), hB = H(c.x - axis.x * 45, c.y - axis.y * 45);
         float deck = Mathf.Max(hA, hB, 1.5f) + 0.3f;
-        objs.Add(new Obj { name = "Bridge", t = PrimitiveType.Cube, pos = new Vector3(c.x, deck - 0.8f, c.y), size = new Vector3(8, 0.8f, 96), yaw = yaw, m = mConcrete, col = true });
-        for (int s = -1; s <= 1; s += 2) objs.Add(new Obj { name = "Rail", t = PrimitiveType.Cube, pos = new Vector3(c.x + Mathf.Cos(yaw * Mathf.Deg2Rad) * 3.8f * s, deck, c.y - Mathf.Sin(yaw * Mathf.Deg2Rad) * 3.8f * s), size = new Vector3(0.3f, 1, 96), yaw = yaw, m = mWhite, col = true });
+        objs.Add(new Obj { name = "BridgeCol", t = PrimitiveType.Cube, pos = new Vector3(c.x, deck - 0.8f, c.y), size = new Vector3(8, 0.8f, 96), yaw = yaw, m = mConcrete, col = true, hidden = true });
+        for (int s = -1; s <= 1; s += 2) objs.Add(new Obj { name = "RailCol", t = PrimitiveType.Cube, pos = new Vector3(c.x + Mathf.Cos(yaw * Mathf.Deg2Rad) * 3.8f * s, deck, c.y - Mathf.Sin(yaw * Mathf.Deg2Rad) * 3.8f * s), size = new Vector3(0.3f, 1.3f, 96), yaw = yaw, m = mWhite, col = true, hidden = true });
+        // v0.8c: 보이는 다리 = Blender 다리 칸(12m) 8개. 모델 원점은 상판 윗면, 아래로 교각 10.5m → 바닥 = deck - 10.5
+        for (int k = 0; k < 8; k++)
+        {
+            var p = c + axis * (-42 + k * 12);
+            objs.Add(new Obj { name = "BridgeSeg", prop = "kr_bridge_seg", ph = BridgeSegH, pos = new Vector3(p.x, deck - BridgeSegBelow, p.y), size = new Vector3(8, BridgeSegH, 12), yaw = yaw, col = false });
+        }
         // 다리 양끝 경사로(땅과 이어지게)
         foreach (var sgn in new[] { 1f, -1f })
         {
@@ -393,18 +673,17 @@ public static class MukRegion
     static void Lighting()
     {
         var sun = new GameObject("Sun").AddComponent<Light>();
-        sun.type = LightType.Directional; sun.color = new Color(1f, 0.95f, 0.86f); sun.intensity = 1.25f;
-        sun.shadows = LightShadows.Soft; sun.shadowStrength = 0.8f; sun.transform.rotation = Quaternion.Euler(42f, -35f, 0f);
+        sun.type = LightType.Directional; sun.color = new Color(1f, 0.94f, 0.84f); sun.intensity = 1.35f;
+        sun.shadows = LightShadows.Soft; sun.shadowStrength = 0.75f; sun.transform.rotation = Quaternion.Euler(36f, -40f, 0f);
         RenderSettings.ambientMode = AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = new Color(0.6f, 0.66f, 0.78f);
-        RenderSettings.ambientEquatorColor = new Color(0.46f, 0.47f, 0.5f);
-        RenderSettings.ambientGroundColor = new Color(0.24f, 0.23f, 0.23f);
-        RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Linear; RenderSettings.fogStartDistance = 280; RenderSettings.fogEndDistance = 1900;
-        RenderSettings.fogColor = new Color(0.66f, 0.74f, 0.84f);
-        string sp = $"{Dir}/Sky.mat";
-        var sky = AssetDatabase.LoadAssetAtPath<Material>(sp);
-        if (!sky) { sky = new Material(Shader.Find("Skybox/Procedural")); AssetDatabase.CreateAsset(sky, sp); }
-        sky.SetFloat("_SunSize", 0.03f); sky.SetFloat("_AtmosphereThickness", 0.9f); sky.SetFloat("_Exposure", 1.15f);
+        RenderSettings.ambientSkyColor = new Color(0.62f, 0.7f, 0.86f);
+        RenderSettings.ambientEquatorColor = new Color(0.55f, 0.6f, 0.6f);
+        RenderSettings.ambientGroundColor = new Color(0.34f, 0.33f, 0.28f);
+        RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Linear; RenderSettings.fogStartDistance = 220; RenderSettings.fogEndDistance = 2100;
+        RenderSettings.fogColor = new Color(0.71f, 0.8f, 0.9f);
+        string sp = $"{Dir}/Sky2.mat";   // v0.8c: 툰 구름 하늘(Muk/Sky)
+        AssetDatabase.DeleteAsset(sp);
+        var sky = new Material(Shader.Find("Muk/Sky") ?? Shader.Find("Skybox/Procedural")); AssetDatabase.CreateAsset(sky, sp);
         RenderSettings.skybox = sky; RenderSettings.sun = sun;
     }
 
@@ -425,9 +704,32 @@ public static class MukRegion
             {
                 float x0 = X0 + tx * TILE, z0 = Z0 + tz * TILE;
                 var v = new Vector3[N * N]; var t = new List<int>();
-                for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) v[j * N + i] = new Vector3(i * step, H(x0 + i * step, z0 + j * step) - 0.3f, j * step);
+                var cl = new Color[N * N];
+                for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) { v[j * N + i] = new Vector3(i * step, H(x0 + i * step, z0 + j * step) - 0.3f, j * step); cl[j * N + i] = FarColor(x0 + i * step, z0 + j * step, H); }
                 for (int j = 0; j < N - 1; j++) for (int i = 0; i < N - 1; i++) { int a = j * N + i; t.AddRange(new[] { a, a + N, a + 1, a + 1, a + N, a + N + 1 }); }
-                var m = new Mesh { name = $"far_{tx}_{tz}" }; m.vertices = v; m.triangles = t.ToArray(); m.RecalculateNormals(); m.RecalculateBounds();
+                var m = new Mesh { name = $"far_{tx}_{tz}" }; m.vertices = v; m.colors = cl; m.triangles = t.ToArray(); m.RecalculateNormals();
+                // v0.8c: 먼 나무(팔면체 덩어리) — 칸을 불러오기 전에도 숲이 보이게. 칸이 들어오면 이 조각과 함께 숨음
+                if (farTrees.TryGetValue(tz * NX + tx, out var trees) && trees.Count > 0)
+                {
+                    var vl = new List<Vector3>(v); var nl = new List<Vector3>(m.normals); var cll = new List<Color>(cl);
+                    var pineC = new Color(0.13f, 0.26f, 0.15f).linear; var broadC = new Color(0.3f, 0.44f, 0.17f).linear;
+                    foreach (var tr in trees)
+                    {
+                        float sc = Mathf.Abs(tr.w); bool pine = tr.w > 0;
+                        var c = new Vector3(tr.x - x0, tr.y + (pine ? 6.4f : 5.2f) * sc, tr.z - z0);
+                        float rx = (pine ? 2.8f : 3.4f) * sc, ry = (pine ? 1.3f : 2.6f) * sc;
+                        float a0 = (tr.x * 0.37f + tr.z * 0.11f) % 1.57f;
+                        int b0 = vl.Count;
+                        var pts = new[] { c + Vector3.up * ry, c - Vector3.up * ry * 0.7f,
+                            c + new Vector3(Mathf.Cos(a0), 0, Mathf.Sin(a0)) * rx, c + new Vector3(-Mathf.Sin(a0), 0, Mathf.Cos(a0)) * rx,
+                            c - new Vector3(Mathf.Cos(a0), 0, Mathf.Sin(a0)) * rx, c - new Vector3(-Mathf.Sin(a0), 0, Mathf.Cos(a0)) * rx };
+                        foreach (var p0 in pts) { vl.Add(p0); nl.Add(((p0 - c).normalized + Vector3.up * 0.6f).normalized); cll.Add(pine ? pineC : broadC); }
+                        for (int q = 0; q < 4; q++) { int e0 = b0 + 2 + q, e1 = b0 + 2 + (q + 1) % 4; t.AddRange(new[] { b0, e1, e0, b0 + 1, e0, e1 }); }
+                    }
+                    m.Clear(); m.indexFormat = vl.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
+                    m.SetVertices(vl); m.SetNormals(nl); m.SetColors(cll); m.SetTriangles(t, 0);
+                }
+                m.RecalculateBounds();
                 string p = $"{Dir}/Far/far_{tx}_{tz}.asset"; AssetDatabase.DeleteAsset(p); AssetDatabase.CreateAsset(m, p);
                 var go = new GameObject($"Far_{tx}_{tz}"); go.transform.SetParent(root, false); go.transform.position = new Vector3(x0, 0, z0);
                 go.AddComponent<MeshFilter>().sharedMesh = m; var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = mFar; mr.shadowCastingMode = ShadowCastingMode.Off;
@@ -448,7 +750,8 @@ public static class MukRegion
     {
         const float S = 16f; const int R = 174;   // 16m 간격(768이 16의 배수라 경계에 정점이 맞음; 48m였을 땐 경계에서 틈이 보임), ±2784m
         int N = R * 2 + 1; var v = new Vector3[N * N]; var t = new List<int>();
-        for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) { float x = (i - R) * S, z = (j - R) * S; v[j * N + i] = new Vector3(x, HOuter(x, z) - 0.6f, z); }
+        var cl = new Color[N * N];
+        for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) { float x = (i - R) * S, z = (j - R) * S; v[j * N + i] = new Vector3(x, HOuter(x, z) - 0.6f, z); cl[j * N + i] = FarColor(x, z, HOuter); }
         bool Inside(float x, float z) => x > X0 - 1 && x < -X0 + 1 && z > Z0 - 1 && z < -Z0 + 1;
         for (int j = 0; j < N - 1; j++) for (int i = 0; i < N - 1; i++)
             {
@@ -457,7 +760,7 @@ public static class MukRegion
                 int a = j * N + i; t.AddRange(new[] { a, a + N, a + 1, a + 1, a + N, a + N + 1 });
             }
         var mesh = new Mesh { name = "skirt", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-        mesh.vertices = v; mesh.triangles = t.ToArray(); mesh.RecalculateNormals(); mesh.RecalculateBounds();
+        mesh.vertices = v; mesh.colors = cl; mesh.triangles = t.ToArray(); mesh.RecalculateNormals(); mesh.RecalculateBounds();
         string p = $"{Dir}/Far/skirt.asset"; AssetDatabase.DeleteAsset(p); AssetDatabase.CreateAsset(mesh, p);
         var go = new GameObject("FarSkirt"); go.AddComponent<MeshFilter>().sharedMesh = mesh;
         var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = mFar; mr.shadowCastingMode = ShadowCastingMode.Off; go.isStatic = true;

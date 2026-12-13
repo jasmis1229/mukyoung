@@ -120,8 +120,28 @@
 <p>최종(8번째 판): 19개 지점 모두 도착, 물에 빠짐 0, 막힘은 마지막 지휘탑 앞 한 번(옆으로 비켜 통과), 움직이는 동안 143~144fps(모니터 상한)·가장 긴 프레임 24ms, 칸 48번 불러오기 평균 53ms. 구역 7곳 이름이 모두 떴음.</p>
 </div>
 
+<div class="ver"><div class="date">12/13 밤</div><h3>v0.8c — 동래 해안 맵 아트: 그레이박스 상자를 실제 풍경으로</h3>
+<div class="grid g3"><figure class=""><img loading="lazy" src="img/v08c_bridge.jpg" alt="수영강 다리와 해변"><figcaption>수영강 다리 너머 해운대 해변</figcaption></figure><figure class=""><img loading="lazy" src="img/v08c_village.jpg" alt="산복도로 마을"><figcaption>산복도로 마을(Tripo 집 3종)</figcaption></figure><figure class=""><img loading="lazy" src="img/v08c_port.jpg" alt="부산항 컨테이너"><figcaption>부산항 컨테이너 지대</figcaption></figure></div>
+<div class="grid g3"><figure class=""><img loading="lazy" src="img/v08c_base.jpg" alt="전진기지"><figcaption>개척청 전진기지(막사·가로등·깃대)</figcaption></figure><figure class=""><img loading="lazy" src="img/v08c_beach.jpg" alt="해변과 툰 구름"><figcaption>해변 · 툰 구름 하늘</figcaption></figure><figure class=""><img loading="lazy" src="img/v08c_oblique.jpg" alt="전경"><figcaption>전경 — 먼 산에도 숲(덩어리 나무)</figcaption></figure></div>
+<p>오픈월드 기본기(지도·빠른 이동 등)보다 먼저, "맵 퀄리티를 최대한 올려 보자"는 요청으로 아트를 앞당김. 도구는 Tripo(웹 스튜디오)·Blender 스크립트·Poly Haven(CC0) 텍스처.</p>
+<table><tr><th>한 일</th><th>내용</th></tr>
+<tr><td>지형</td><td>텍스처 8겹(풀·들풀·모래·바위 2종·흙길·포장·침식)을 툰 색으로 바꿔서 높이·경사·해안·길·구역 규칙으로 섞음. 먼 경치 메시도 같은 규칙의 평균색이라 경계가 거의 안 보임</td></tr>
+<tr><td>바다·하늘</td><td>깊이로 색이 바뀌는 바다(파도 노멀·해안 거품·반짝임), 경계가 또렷한 툰 구름 하늘을 셰이더로 직접 작성</td></tr>
+<tr><td>나무·풀</td><td>Blender로 소나무·활엽수·덤불·고사목 7종, 약 2,000그루 + 덤불 1,500. 바람에 흔들리는 풀. 불러오기 전인 먼 칸에는 정점 6개짜리 덩어리 나무를 먼 경치에 같이 구워 넣음</td></tr>
+<tr><td>Tripo 건물 12종</td><td>그림 생성 → 3D → 쿼드 메시(5,000면) → 텍스처 순서로 집 3종·창고·등대·정자·지휘탑·막사·망루·어선·침식 결정·이음문</td></tr>
+<tr><td>Blender 소품 15종</td><td>컨테이너·크레인·파라솔·방벽·다리·데크·모래주머니·방호벽·보급 상자·깃대·가로등·군용 트럭(한 장짜리 색 아틀라스)</td></tr></table>
+<table><tr><th>문제</th><th>원인 → 한 일</th></tr>
+<tr><td>마른 풀이 밀밭처럼 노랗고 빽빽함</td><td>밀도·높이를 줄이고 색을 초록 쪽으로</td></tr>
+<tr><td>들풀 텍스처에 격자 무늬</td><td>원본 사진의 반복 무늬 → 다른 원본을 90° 돌려서 씀(노멀도 같이 돌림)</td></tr>
+<tr><td>해변을 가로지르는 검은 띠</td><td>흙길이 모래 위로 지나감 → 해변 길 없앰</td></tr>
+<tr><td>남서쪽 바닷가에 수직 절벽</td><td>둘레 산맥이 해안에서도 솟음 → 해안 쪽에선 산 높이를 풀어 줌</td></tr>
+<tr><td>멀리 보면 숲이 없음</td><td>나무는 불러온 칸에만 있음 → 먼 경치 메시에 덩어리 나무</td></tr>
+<tr><td>(실수) 파일을 엉뚱한 폴더에 보냄</td><td>Unity 프로젝트 폴더 이름(MukyoungUnity)을 확인 안 하고 경로를 짐작 → 보낸 뒤 실제 파일 위치·시각을 검색해서 확인</td></tr></table>
+<p><b>결과</b> — 순회 봇 19개 지점 모두 도착, 쓰러짐 0, 움직이는 동안 144fps·가장 긴 프레임 10ms 안팎. 빌드 301MB → 421MB.</p>
+</div>
+
 <h2><span class="k">NEXT</span>다음에 할 것</h2>
-<ul class="clean"><li>v0.8c: 지도·미니맵, 이음문 빠른 이동, 적 무리, 세이브, 대사 데이터화</li><li>v0.8d: 툰 지형 셰이더, 풀·나무, 구역별 소품, 낮밤</li><li>머리카락·갈기 흔들림(스프링 본)</li></ul>
+<ul class="clean"><li>v0.8d: 지도·미니맵, 이음문 빠른 이동, 적 무리, 세이브, 대사 데이터화</li><li>맵: 높은 산 바위 변화·폭포 같은 랜드마크, 낮밤</li><li>머리카락·갈기 흔들림(스프링 본)</li></ul>
 </div>
 <footer>묵영(墨影) 개발 기록 · 만들어 보고 있는 중인 개인 프로젝트예요 · 최종 갱신 <!--UPDATED-->2026-12-13 · <a href="https://github.com/jasmis1229/mukyoung">저장소</a></footer>
 </body></html>
