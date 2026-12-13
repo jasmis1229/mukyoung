@@ -124,6 +124,9 @@ public static class MukWorld
         game.player = pl; game.dogTemplate = dogT; game.oni = oni; game.muk = fol; game.trueMuk = trueGo.transform;
         game.erosion = ero; game.erosionLight = eroLight; game.shrineLight = shrineLight; game.moon = moon;
         game.storeDoorBlock = doorBlock; game.backWall = back.transform; game.granny = granny; game.tv = tv;
+        // v0.7j: 개척청 드론 — 실행 중 상자로 만들던 것(재질이 깨져 분홍으로 나왔음)을 Blender 모델로. 엔딩 전까지 숨겨 둠
+        var droneGo = Prop("kr_drone", new Vector3(0, -60f, -70f), 0.42f, 0f, null, false);   // 높이 0.42m → 폭 약 1.9m
+        if (droneGo) { droneGo.SetActive(false); game.droneModel = droneGo; MukSetup.L("drone parts " + string.Join(",", droneGo.GetComponentsInChildren<Transform>(true).Select(t => t.name).Where(n => n.StartsWith("Prop_")))); }
         game.titleTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/UI/title.png");
         game.memoryTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/UI/memory.png");
         game.introTex = Enumerable.Range(1, 6).Select(k => AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/UI/intro_{k}.png")).ToArray();
@@ -492,14 +495,20 @@ public static class MukWorld
         foreach (var (x, z, y) in new[] { (-6.75f, -11f, 2.6f), (6.75f, -29f, 3.2f), (-6.75f, -56f, 2.4f), (6.75f, -75f, 2.8f), (-6.75f, -88f, 3.0f) })
             Prop("kr_aircon", new Vector3(x, y, z), 2.0f, x < 0 ? 90 : -90, st, false);
         foreach (var (x, z, yaw) in new[] { (-6.0f, -15.5f, 80f), (6.1f, -35f, -100f), (-6.0f, -55.5f, 95f), (6.0f, -76f, -80f) }) Prop("kr_trash", new Vector3(x, 0, z), 1.05f, yaw, st, true);
-        // 자판기
+        // 자판기 — v0.7j: 상자 + 흰 발광판(과노출된 흰 덩어리로 보였음) → Blender 모델(진열창·투입구·꺼내는 곳). 발광판은 진열창 크기로 줄이고 약하게
         var vm = T("Vending", new Color(0.55f, 0.58f, 0.64f), 1f);
-        var vmGlow = FXMat("Assets/Materials/VendingGlow.mat", true, new Color(0.55f, 0.62f, 0.75f, 0.8f));
+        var vmGlow = FXMat("Assets/Materials/VendingGlow.mat", true, new Color(0.55f, 0.62f, 0.75f, 0.32f));
         foreach (var (x, z) in new[] { (5.6f, 2.6f), (5.6f, 1.4f), (-5.7f, -33f), (5.7f, -68f) })
         {
-            Box("Vending", new Vector3(x, 0.95f, z), new Vector3(0.8f, 1.9f, 1.05f), vm, st);
-            Quad("VendingFront", new Vector3(x - Mathf.Sign(x) * 0.41f, 1.05f, z), new Vector2(0.95f, 1.6f), vmGlow, x > 0 ? -90 : 90, st);
-            PLight("VendLight", new Vector3(x - Mathf.Sign(x) * 0.9f, 1.2f, z), new Color(0.85f, 0.9f, 1f), 3, 0.5f, st);
+            float sx = Mathf.Sign(x);
+            if (Prop("kr_vending", new Vector3(x, 0, z), 1.95f, sx > 0 ? -90f : 90f, st, true))
+                Quad("VendingFront", new Vector3(x - sx * 0.43f, 1.29f, z), new Vector2(0.82f, 1.02f), vmGlow, x > 0 ? -90 : 90, st);
+            else
+            {
+                Box("Vending", new Vector3(x, 0.95f, z), new Vector3(0.8f, 1.9f, 1.05f), vm, st);
+                Quad("VendingFront", new Vector3(x - sx * 0.41f, 1.05f, z), new Vector2(0.95f, 1.6f), vmGlow, x > 0 ? -90 : 90, st);
+            }
+            PLight("VendLight", new Vector3(x - sx * 0.9f, 1.2f, z), new Color(0.85f, 0.9f, 1f), 3, 0.5f, st);
         }
         // 포장마차
         var pm = new GameObject("Pojangmacha").transform; pm.SetParent(st, false); pm.localPosition = new Vector3(-4.4f, 0, -49);

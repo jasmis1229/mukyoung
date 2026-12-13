@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 // 프롤로그 진행 전체: 장면 순서, 대사, 체크포인트, 세이브, 통계.
@@ -24,6 +25,7 @@ public class Game : MonoBehaviour
     public Collider storeDoorBlock;
     public Transform backWall;
     public Transform granny, tv;
+    public GameObject droneModel;   // v0.7j: 씬에 숨겨 둔 드론 모델(MukWorld)
     public Texture2D titleTex, memoryTex, possessTex;
     public Texture2D[] introTex;   // 오프닝 세계관 컷씬 그림(Assets/UI/intro_1~6)
 
@@ -526,7 +528,7 @@ public class Game : MonoBehaviour
     void DroneScene()
     {
         phase = Ph.Drone;
-        drone = MakeDrone(); drone.position = new Vector3(0, 9, -70); drone.localScale = Vector3.one * 1.8f;
+        drone = MakeDrone(); drone.position = new Vector3(0, 9, -70); if (!droneModel) drone.localScale = Vector3.one * 1.8f;
         droneSnd = Sfx.LoopAt("drone", 0.5f);
         CamRig.I.focus = new Vector3(0, 4f, player.transform.position.z - 6f); CamRig.I.wantDist = 10f;
         After(2.6f, () => Say(new[] {
@@ -543,6 +545,32 @@ public class Game : MonoBehaviour
     Transform MakeDrone()
     {
         var root = new GameObject("Drone").transform;
+        if (droneModel)
+        {
+            // 모델 중심을 뿌리 원점에 맞춤(프로펠러·탐조등 위치 기준)
+            droneModel.SetActive(true);
+            var rs = droneModel.GetComponentsInChildren<Renderer>(); var bb = rs[0].bounds; foreach (var r in rs) bb.Encapsulate(r.bounds);
+            root.position = bb.center; droneModel.transform.SetParent(root, true);
+            var spot = new GameObject("Spot").AddComponent<Light>(); spot.transform.SetParent(root, false);
+            spot.transform.localPosition = new Vector3(0, -bb.extents.y * 0.6f, 0); spot.transform.localRotation = Quaternion.Euler(90, 0, 0);
+            spot.type = LightType.Spot; spot.color = new Color(0.85f, 0.94f, 1f); spot.range = 18; spot.spotAngle = 40; spot.intensity = 30;
+            // 표시등 빛은 코 둘레만(범위 2m였을 땐 몸 전체가 분홍으로 물들었음 — 예전 상자 드론이 분홍이었던 원인도 이것)
+            var red = new GameObject("Led").AddComponent<Light>(); red.transform.SetParent(root, false); red.transform.localPosition = new Vector3(0, bb.extents.y * 0.25f, bb.extents.z * 0.5f + 0.35f);
+            red.type = LightType.Point; red.color = Color.red; red.range = 0.4f; red.intensity = 1.2f;   // 앞판에서 35cm 띄움
+            // 탐조등 빛줄기(가산 원뿔, 아래로 갈수록 옅어짐)
+            // 한 겹은 흰 천막처럼 딱딱했음 → 좁을수록 밝은 3겹을 겹쳐 가장자리를 부드럽게
+            var bmat = new Material(Resources.Load<Material>("Muk/FX_Add")); bmat.SetColor("_BaseColor", new Color(0.55f, 0.62f, 0.72f, 1f));
+            foreach (var (half, k) in new[] { (7f, 0.07f), (13f, 0.05f), (20f, 0.035f) })
+            {
+                var beam = new GameObject("Beam"); beam.transform.SetParent(spot.transform, false);
+                beam.AddComponent<MeshFilter>().sharedMesh = BeamCone(7.5f, half, 28, k);
+                var bmr = beam.AddComponent<MeshRenderer>(); bmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; bmr.receiveShadows = false; bmr.sharedMaterial = bmat;
+            }
+            var mv = root.gameObject.AddComponent<DroneMover>(); mv.target = player.transform; mv.led = red;
+            mv.props = droneModel.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("Prop_")).ToArray();
+            Debug.Log($"DRONE model props={mv.props.Length} size={bb.size}");
+            return root;
+        }
         var mat = Resources.Load<Material>("Muk/Toon_Metal");
         void Box(Vector3 p, Vector3 s) { var b = GameObject.CreatePrimitive(PrimitiveType.Cube); Destroy(b.GetComponent<Collider>()); b.transform.SetParent(root, false); b.transform.localPosition = p; b.transform.localScale = s; b.GetComponent<Renderer>().sharedMaterial = mat; }
         Box(Vector3.zero, new Vector3(0.7f, 0.25f, 0.7f));
@@ -554,6 +582,27 @@ public class Game : MonoBehaviour
         led.type = LightType.Point; led.color = Color.red; led.range = 2; led.intensity = 3;
         root.gameObject.AddComponent<DroneMover>().target = player.transform;
         return root;
+    }
+
+    // 탐조등 빛줄기: 꼭짓점(렌즈)에서 +Z로 len만큼, 반각 halfDeg. 정점 색으로 밝기(가산이라 rgb = 세기), 양면
+    static Mesh BeamCone(float len, float halfDeg, int seg, float bright)
+    {
+        float r1 = len * Mathf.Tan(halfDeg * Mathf.Deg2Rad);
+        float[] zs = { 0f, len * 0.35f, len }; float[] rs = { 0.1f, 0.1f + (r1 - 0.1f) * 0.35f, r1 }; float[] br = { bright, bright * 0.45f, 0f };
+        var v = new List<Vector3>(); var c = new List<Color>(); var uv = new List<Vector2>();
+        for (int k = 0; k < 3; k++) for (int i = 0; i <= seg; i++)
+        {
+            float a = i * Mathf.PI * 2 / seg; v.Add(new Vector3(Mathf.Cos(a) * rs[k], Mathf.Sin(a) * rs[k], zs[k]));
+            c.Add(new Color(br[k], br[k], br[k], 1)); uv.Add(new Vector2(0.5f, 0.5f));
+        }
+        var t = new List<int>();
+        for (int k = 0; k < 2; k++) for (int i = 0; i < seg; i++)
+        {
+            int a = k * (seg + 1) + i, b = a + 1, d = a + seg + 1, e = d + 1;
+            t.AddRange(new[] { a, d, b, b, d, e, a, b, d, b, e, d });   // 앞뒤 둘 다
+        }
+        var m = new Mesh { name = "DroneBeam" }; m.SetVertices(v); m.SetColors(c); m.SetUVs(0, uv); m.SetTriangles(t, 0); m.RecalculateBounds();
+        return m;
     }
 
     void EndGame()
@@ -716,12 +765,23 @@ public class Game : MonoBehaviour
 // 드론: 플레이어 위쪽으로 천천히 다가와 탐조등을 비춤
 public class DroneMover : MonoBehaviour
 {
-    public Transform target;
+    public Transform target; public Transform[] props; public Light led;
+    Vector3 vel;
     void Update()
     {
         if (!target) return;
-        var want = target.position + new Vector3(0, 5.5f, -4.5f);
-        transform.position = Vector3.Lerp(transform.position, want, 1 - Mathf.Exp(-0.8f * Time.deltaTime));
-        transform.rotation = Quaternion.Euler(0, Time.time * 20f, 0);
+        // v0.7j: 제자리에서 빙빙 돌던 것 → 플레이어 위로 다가와 멈칫거리며 떠 있고, 몸은 플레이어 쪽을 보고 이동 방향으로 기울어짐
+        float t = Time.time;
+        var want = target.position + new Vector3(Mathf.Sin(t * 0.7f) * 0.6f, 5.5f + Mathf.Sin(t * 1.9f) * 0.12f, -4.5f);
+        var prev = transform.position;
+        transform.position = Vector3.Lerp(prev, want, 1 - Mathf.Exp(-0.8f * Time.deltaTime));
+        vel = Vector3.Lerp(vel, (transform.position - prev) / Mathf.Max(Time.deltaTime, 1e-4f), 1 - Mathf.Exp(-4f * Time.deltaTime));
+        var to = target.position - transform.position; to.y = 0;
+        float yaw = to.sqrMagnitude > 0.01f ? Quaternion.LookRotation(to).eulerAngles.y : transform.eulerAngles.y;
+        var local = Quaternion.Euler(0, -yaw, 0) * vel;
+        var rot = Quaternion.Euler(Mathf.Clamp(local.z * 6f, -18f, 18f), yaw, Mathf.Clamp(-local.x * 6f, -18f, 18f));
+        transform.rotation = Quaternion.Slerp(transform.rotation, rot, 1 - Mathf.Exp(-3f * Time.deltaTime));
+        if (props != null) for (int i = 0; i < props.Length; i++) props[i].Rotate(0, (i % 2 == 0 ? 1 : -1) * 1500f * Time.deltaTime, 0, Space.Self);
+        if (led) led.intensity = Mathf.Repeat(t, 1.2f) < 0.15f ? 6f : 0.6f;
     }
 }
