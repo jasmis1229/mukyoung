@@ -30,6 +30,7 @@ public class Dog : Foe
     }
 
     public void Hold(bool on) { if (dead) return; st = on ? St.Hold : St.Chase; }
+    public override void SetAggro(bool on) { base.SetAggro(on); Hold(!on); }
 
     protected override void OnHit(Vector3 from, float kb)
     {

@@ -162,6 +162,12 @@ public static class MukRegion
             ("village_mid", new Vector2(-430, 250)), ("erosion", ErosionC + new Vector2(0, -105)), ("base_n", BaseC + new Vector2(0, 100)), ("home", BaseC + new Vector2(0, 10)),   // 북문으로 들어와 지휘탑(중심+30) 앞에서 끝
         };
     }
+    // v0.9b 적 무리(종류 0 재들개, 1 게딱지, 2 도깨비불). st_ = 의뢰 전용(Story/part1.json의 clear 단계와 이름이 같아야 함)
+    public static readonly (string name, Vector2 p, int kind, int n)[] Packs = {
+        ("st_beach", new Vector2(252, 288), 0, 3), ("st_port", new Vector2(-246, -284), 1, 2), ("st_village", new Vector2(-418, 372), 2, 3),
+        ("p_beach_s", new Vector2(300, 175), 0, 3), ("p_base_n", new Vector2(-110, 150), 0, 2), ("p_port_w", new Vector2(-520, -305), 1, 3),
+        ("p_cliff", new Vector2(225, -330), 1, 2), ("p_village", new Vector2(-430, 250), 2, 2), ("p_erosion_d", new Vector2(-95, 560), 0, 4), ("p_erosion_w", new Vector2(-60, 610), 2, 2),
+    };
     public static readonly (string name, Vector2 p)[] Gates = { ("전진기지", BaseC + new Vector2(-40, 30)), ("부산항", new Vector2(-260, -300)), ("이기대", new Vector2(220, -300)) };
 
     // ================= 생성 =================
@@ -237,6 +243,18 @@ public static class MukRegion
         var tour = Tour(); wd.tourNames = tour.Select(t => t.name).ToArray(); wd.tourPoints = tour.Select(t => new Vector3(t.p.x, H(t.p.x, t.p.y), t.p.y)).ToArray();
         wd.gateNames = Gates.Select(g => g.name).ToArray(); wd.gatePoints = Gates.Select(g => new Vector3(g.p.x, H(g.p.x, g.p.y), g.p.y)).ToArray();
         wd.mapMin = new Vector2(X0, Z0); wd.mapSize = TILE * NX;
+        // v0.9b: 일반 이형 틀(게딱지 = Blender kr_crab, 도깨비불 = 코드 빛 덩어리)과 무리 배치
+        var crabT = new GameObject("CrabTemplate"); crabT.layer = 2;
+        var crabM = MukWorld.Prop("kr_crab", Vector3.zero, 1.4f, 0f, crabT.transform, false);   // 첫 판 1.1m는 빙의체 옆에서 너무 작았음
+        if (crabM) foreach (var tr in crabM.GetComponentsInChildren<Transform>(true)) { tr.gameObject.layer = 2; var r = tr.GetComponent<Renderer>(); if (r) r.shadowCastingMode = ShadowCastingMode.On; }
+        else MukSetup.L("REGION kr_crab.glb 없음");
+        crabT.AddComponent<Crab>(); crabT.SetActive(false);
+        var wispT = new GameObject("WispTemplate"); wispT.layer = 2; wispT.AddComponent<Wisp>(); wispT.SetActive(false);
+        wd.crabTemplate = crabT; wd.wispTemplate = wispT;
+        wd.packNames = Packs.Select(k => k.name).ToArray(); wd.packKind = Packs.Select(k => k.kind).ToArray(); wd.packCount = Packs.Select(k => k.n).ToArray();
+        wd.packStory = Packs.Select(k => k.name.StartsWith("st_")).ToArray();
+        wd.packPos = Packs.Select(k => { var f = FreeSpot(k.p, 7f); return new Vector3(f.x, H(f.x, f.y), f.y); }).ToArray();   // 물체(창고·컨테이너) 위에 생기지 않게 빈자리로
+        for (int i = 0; i < Packs.Length; i++) MukSetup.L($"REGION pack {Packs[i].name} {Packs[i].p} -> {wd.packPos[i]}");
         if (rig.oni) Object.DestroyImmediate(rig.oni.gameObject);
         EditorSceneManager.SaveScene(main, RootScene);
 
@@ -528,6 +546,27 @@ public static class MukRegion
     }
 
     // v0.9a: 지도 그림 굽기 — 지형 규칙(텍스처 평균색) + 음영 + 물 깊이 + 물체 발자국 → Resources/Map/dongnae.png
+    // v0.9b: p 둘레에서 물체 발자국과 clear m 이상 떨어지고 물(높이<0.5)이 아닌 가장 가까운 자리(나선 탐색)
+    static Vector2 FreeSpot(Vector2 p, float clear)
+    {
+        bool Free(Vector2 q)
+        {
+            if (H(q.x, q.y) < 0.5f) return false;
+            foreach (var o in objs)
+            {
+                if (o.hidden || !o.col) continue;
+                float yaw = o.yaw * Mathf.Deg2Rad, cs = Mathf.Cos(yaw), sn = Mathf.Sin(yaw);
+                float dx = q.x - o.pos.x, dz = q.y - o.pos.z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
+                if (Mathf.Abs(lx) < o.size.x / 2 + clear && Mathf.Abs(lz) < o.size.z / 2 + clear) return false;
+            }
+            return true;
+        }
+        if (Free(p)) return p;
+        for (float r = 2; r < 80; r += 2)
+            for (int a = 0; a < 24; a++) { var q = p + new Vector2(Mathf.Cos(a * Mathf.PI / 12), Mathf.Sin(a * Mathf.PI / 12)) * r; if (Free(q)) return q; }
+        return p;
+    }
+
     static void BakeMap()
     {
         const int N = 1024; float size = TILE * NX, step = size / N;

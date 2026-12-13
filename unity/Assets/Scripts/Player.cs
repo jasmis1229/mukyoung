@@ -41,12 +41,14 @@ public class Player : MonoBehaviour
         SetPossessed(false, false);
     }
 
-    public void SetPossessed(bool on, bool fx = true)
+    public void SetPossessed(bool on, bool fx = true, bool keepFrac = false)
     {
+        float frac = max > 0 ? hp / max : 1f;
         Possessed = on;
         if (normalModel) normalModel.gameObject.SetActive(!on);
         if (possModel) possModel.gameObject.SetActive(on);
-        max = on ? 160 : 100; hp = on ? max : Mathf.Min(hp, max);
+        max = on ? 160 : 100; hp = keepFrac ? Mathf.Max(1, frac * max) : (on ? max : Mathf.Min(hp, max));   // v0.9b 오픈월드: 빙의를 오가도 체력 비율 유지(빙의로 회복하는 꼼수 방지)
+        atk = null;
         if (fx)
         {
             FX.Burst(transform.position + Vector3.up, 160, 6f, 1.4f, FX.Ink, 0.35f, 0.6f, false);

@@ -16,6 +16,9 @@ public class WorldDirector : Director
     public string[] gateNames; public Vector3[] gatePoints;
     public Vector2 mapMin; public float mapSize;
     public string storyName = "part1";
+    // v0.9b 적 무리: 이름·중심·종류(0 재들개, 1 게딱지, 2 도깨비불)·수·의뢰 전용 여부(그 단계일 때만 나옴)
+    public GameObject crabTemplate, wispTemplate;
+    public string[] packNames; public Vector3[] packPos; public int[] packKind, packCount; public bool[] packStory;
 
     public bool Ready { get; private set; }
     public bool[] gateFound;
@@ -32,6 +35,10 @@ public class WorldDirector : Director
     int arrivedGate = -1;       // 방금 빠른 이동으로 도착한 이음문
     Vector3? targetCache; int targetStep = -1;
     bool noSave, loaded;
+    class Pack { public readonly System.Collections.Generic.List<Foe> foes = new System.Collections.Generic.List<Foe>(); public bool active, aggro; public float respawnT; public int killed; }
+    Pack[] packs; float packT; bool noFoes;
+    float combatT, calmT; bool possTipShown, unpossTipShown;
+    public string lastCleared;   // 의뢰 'clear' 단계가 봄
 
     protected override void Awake() { base.Awake(); WI = this; }
 
@@ -44,6 +51,8 @@ public class WorldDirector : Director
         var args = System.Environment.GetCommandLineArgs();
         bool tour = args.Contains("-worldtour");
         noSave = tour || args.Contains("-nosave");
+        noFoes = tour || args.Contains("-nofoes");   // 순회 봇은 적 없이(싸움 논리가 없음)
+        packs = new Pack[packNames?.Length ?? 0]; for (int i = 0; i < packs.Length; i++) packs[i] = new Pack();
         if (args.Contains("-newworld")) WorldSave.Delete();
         if (!tour) story = StoryData.Load(storyName);
 
@@ -110,7 +119,7 @@ public class WorldDirector : Director
         {
             zoneCheckT = 0.5f; int best = -1; float bd = 1e9f;
             for (int i = 0; i < zoneCenters.Length; i++) { float d = Flat(p - zoneCenters[i]).magnitude; if (d < zoneRadii[i] && d < bd) { bd = d; best = i; } }
-            if (best >= 0 && best != zone) { zone = best; toastTitle = zoneNames[best]; toastSub = zoneSubs[best]; toastT = 2.6f; Debug.Log($"WORLD_ZONE {zoneNames[best]}"); }
+            if (best >= 0 && best != zone) { zone = best; if (toastT < 0.6f) { toastTitle = zoneNames[best]; toastSub = zoneSubs[best]; toastT = 2.6f; } Debug.Log($"WORLD_ZONE {zoneNames[best]}"); }   // 의뢰 제목 띠가 떠 있으면 덮지 않음
             else if (best < 0) zone = -1;
         }
 
@@ -131,6 +140,9 @@ public class WorldDirector : Director
                     }
                     break;
                 }
+
+        UpdatePacks(dt, p);
+        UpdatePossession(dt, p);
 
         // 깊은 물: 마지막 안전한 곳으로(헤엄은 아직 없음)
         safeT -= dt;
@@ -154,8 +166,10 @@ public class WorldDirector : Director
     {
         if (story == null) return;
         step = Mathf.Clamp(i, 0, story.steps.Length - 1); targetCache = null; targetStep = -1; stepBusy = false;
+        lastCleared = null;
         arrivedGate = -1;   // 이전 단계에서 한 빠른 이동이 '귀환' 단계를 바로 끝내던 버그(v0.9a 봇)
         var s = Cur;
+        if (packs != null && s.type == "clear") { int pi = PackIndex(s.pack); if (pi >= 0) packs[pi].respawnT = 0; }   // 이 단계의 의뢰 무리는 새로
         Objective(s.obj ?? "");
         Debug.Log($"STORY_STEP {step} {s.id} {s.type}{(resume ? " (resume)" : "")}");
         if (!string.IsNullOrEmpty(s.toast) && !resume) Toast(s.toast, s.toastSub ?? "", 3.5f);
@@ -207,6 +221,9 @@ public class WorldDirector : Director
             case "travel":
                 if (arrivedGate == s.gate) { arrivedGate = -1; Complete(); }
                 break;
+            case "clear":
+                if (lastCleared == s.pack) { lastCleared = null; Complete(); }
+                break;
         }
         return false;
     }
@@ -217,6 +234,7 @@ public class WorldDirector : Director
         get
         {
             var s = Cur; if (s == null || s.type == "say" || s.type == "end") return null;
+            if (s.type == "clear") { int pi = PackIndex(s.pack); if (pi >= 0) { if (targetStep == step) return targetCache; var tp = packPos[pi]; targetStep = step; targetCache = tp; return tp; } }
             if (targetStep == step) return targetCache;
             Vector3 t;
             if ((s.type == "gate" || s.type == "travel") && s.gate >= 0 && s.gate < gatePoints.Length) t = gatePoints[s.gate];
@@ -236,11 +254,12 @@ public class WorldDirector : Director
         int d = GameInput.Digit();
         if (d > 0) TryTravel(d - 1);
     }
-    public bool CanTravel => Ready && !traveling && !Talking && ctrl && (BossFoe == null);
+    public bool CanTravel => Ready && !traveling && !Talking && ctrl && (BossFoe == null) && !InCombat;
     public void TryTravel(int i)
     {
         if (i < 0 || i >= gatePoints.Length) return;
         if (!gateFound[i]) { Tip("아직 연결하지 않은 이음문이에요 — 직접 가서 조사(F)하세요", 3); return; }
+        if (InCombat) { Tip("싸우는 중에는 이음문을 쓸 수 없어요", 2.5f); return; }
         if (!CanTravel) return;
         StartCoroutine(TravelCo(i));
     }
@@ -283,6 +302,107 @@ public class WorldDirector : Director
     }
     void OnApplicationQuit() { if (Ready && ctrl) Save("quit"); }
 
+    // ================= 적 무리 =================
+    public int PackIndex(string n) { if (packNames == null || string.IsNullOrEmpty(n)) return -1; return System.Array.IndexOf(packNames, n); }
+    bool PackWanted(int i)
+    {
+        if (!packStory[i]) return true;
+        var s = Cur; return s != null && s.type == "clear" && s.pack == packNames[i];   // 의뢰 전용은 그 단계일 때만
+    }
+    void UpdatePacks(float dt, Vector3 p)
+    {
+        if (noFoes || packs == null) return;
+        packT -= dt; if (packT > 0) return; packT = 0.5f; dt = 0.5f;
+        for (int i = 0; i < packs.Length; i++)
+        {
+            var k = packs[i]; float d = Flat(p - packPos[i]).magnitude;
+            k.respawnT -= dt;
+            if (!k.active)
+            {
+                if (d < 95f && k.respawnT <= 0 && PackWanted(i) && !traveling) SpawnPack(i);
+                continue;
+            }
+            k.foes.RemoveAll(f => !f);
+            int alive = 0; foreach (var f in k.foes) if (!f.dead) alive++;
+            if (alive == 0)
+            {
+                k.active = false; k.respawnT = packStory[i] ? 1e9f : 150f; k.foes.Clear();   // 의뢰 무리는 처치 후 그 단계 대사 중에 다시 나오지 않게(v0.9b 봇: 바로 재등장)
+                Debug.Log($"WORLD_PACK_CLEAR {packNames[i]}");
+                lastCleared = packNames[i];
+                if (!packStory[i]) Tip("이형 무리를 정리했다 — 잠시 뒤 다시 모여들 것 같다", 3);
+                continue;
+            }
+            // 다가오면 무리 전체가 깨어남(22m), 멀리 가면 거두어들임(170m, 처치로 치지 않음)
+            if (!k.aggro && d < 22f) { k.aggro = true; foreach (var f in k.foes) if (!f.dead) f.SetAggro(true); Debug.Log($"WORLD_PACK_AGGRO {packNames[i]}"); }
+            if (d > 170f || (packStory[i] && !PackWanted(i)))
+            {
+                foreach (var f in k.foes) if (f) Destroy(f.gameObject);
+                k.foes.Clear(); k.active = false; k.aggro = false; Debug.Log($"WORLD_PACK_DESPAWN {packNames[i]}");
+            }
+        }
+    }
+    void SpawnPack(int i)
+    {
+        var k = packs[i]; k.active = true; k.aggro = false; k.foes.Clear();
+        int n = packCount[i];
+        for (int j = 0; j < n; j++)
+        {
+            float a = j * Mathf.PI * 2 / n + i, r = n == 1 ? 0 : 3.5f;
+            var pos = packPos[i] + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * r;
+            pos.y = Foe.GroundY(pos, packPos[i].y);
+            Foe f = null;
+            switch (packKind[i])
+            {
+                case 0: if (dogTemplate) f = Dog.Spawn(dogTemplate, pos); break;
+                case 1: if (crabTemplate) f = Crab.Spawn(crabTemplate, pos, Random.Range(0, 360f)); break;
+                case 2: if (wispTemplate) f = Wisp.Spawn(wispTemplate, pos + Vector3.up * 1.6f); break;
+            }
+            if (!f) continue;
+            f.pack = packNames[i]; f.home = pos; f.SetAggro(false);
+            k.foes.Add(f);
+        }
+        Debug.Log($"WORLD_PACK_SPAWN {packNames[i]} n={k.foes.Count}");
+    }
+    public void OnFoeKilled(Foe f, string lootName)
+    {
+        if (Random.value < 0.8f) AddLoot(lootName);
+        foreach (var k in packs) if (k.active && k.foes.Contains(f)) { k.killed++; }
+    }
+    public override void OnDogKilled(Dog d) { AddLoot(Random.value < 0.5f ? "재들개의 가죽" : "재들개의 뼈"); }
+
+    // ================= 몰래 빙의 =================
+    // 깨어난 적이 14m 안에 있으면 묵영이 몸을 빌림, 30m 안에 적이 없는 채로 3초 지나면 돌려줌(체력 비율 유지)
+    public bool InCombat { get; private set; }
+    void UpdatePossession(float dt, Vector3 p)
+    {
+        if (noFoes) return;
+        bool near = false, any = false;
+        foreach (var f in Foe.All)
+        {
+            if (f.dead || !f.aggro) continue;
+            float d = Flat(f.Pos - p).magnitude;
+            if (d < 14f) near = true; if (d < 30f) any = true;
+        }
+        InCombat = any;
+        if (near && !player.Possessed && ControlEnabled && !player.dead)
+        {
+            player.SetPossessed(true, true, true); calmT = 0;
+            Debug.Log("WORLD_POSSESS on");
+            if (!possTipShown) { possTipShown = true; Say(new[] { L("묵영", "주위에 사람 눈은 없군. 몸 빌린다 — 들키기 전에 끝내자.") }, () => { }); }
+        }
+        if (player.Possessed && !any)
+        {
+            calmT += dt;
+            if (calmT > 3f && ControlEnabled && !player.Busy)
+            {
+                player.SetPossessed(false, true, true); calmT = 0;
+                Debug.Log("WORLD_POSSESS off");
+                if (!unpossTipShown) { unpossTipShown = true; Tip("묵영이 다시 옷 속으로 숨었다 — 싸움이 끝나면 빙의가 풀린다", 3.5f); }
+            }
+        }
+        else calmT = 0;
+    }
+
     // ================= 도우미 =================
     static Vector3 Flat(Vector3 v) { v.y = 0; return v; }
     public static bool Ground(Vector3 p, out Vector3 g, float fromY = 400f)
@@ -305,8 +425,4 @@ public class WorldDirector : Director
         });
     }
 
-    public override void OnDogKilled(Dog d)
-    {
-        AddLoot(Random.value < 0.5f ? "재들개의 가죽" : "재들개의 뼈");
-    }
 }

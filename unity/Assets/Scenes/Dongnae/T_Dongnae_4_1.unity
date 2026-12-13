@@ -119,7 +119,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &817875392
+--- !u!1 &56955080
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -127,8 +127,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 817875393}
-  - component: {fileID: 817875394}
+  - component: {fileID: 56955081}
+  - component: {fileID: 56955082}
   m_Layer: 0
   m_Name: kr_lighthouse_Col
   m_TagString: Untagged
@@ -136,28 +136,28 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &817875393
+--- !u!4 &56955081
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 817875392}
+  m_GameObject: {fileID: 56955080}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 280, y: 41.46084, z: -390}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 1961344983}
+  m_Father: {fileID: 73687200}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!65 &817875394
+--- !u!65 &56955082
 BoxCollider:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 817875392}
+  m_GameObject: {fileID: 56955080}
   m_Material: {fileID: 0}
   m_IncludeLayers:
     serializedVersion: 2
@@ -172,13 +172,47 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 8.482101, y: 13.6, z: 8.997684}
   m_Center: {x: 0, y: 0, z: 0}
---- !u!1001 &1884430357
+--- !u!1 &73687199
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 73687200}
+  m_Layer: 0
+  m_Name: T_Dongnae_4_1
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &73687200
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 73687199}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1728605396}
+  - {fileID: 1379093876}
+  - {fileID: 56955081}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &1379093875
 PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
     serializedVersion: 3
-    m_TransformParent: {fileID: 1961344983}
+    m_TransformParent: {fileID: 73687200}
     m_Modifications:
     - target: {fileID: -5557033428864031027, guid: 3a97ea29b3d4d634e8d7e7828f8d1a52, type: 3}
       propertyPath: m_LocalScale.x
@@ -253,12 +287,12 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: -4161369568681901532, guid: 3a97ea29b3d4d634e8d7e7828f8d1a52, type: 3}
---- !u!4 &1884430358 stripped
+--- !u!4 &1379093876 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -5557033428864031027, guid: 3a97ea29b3d4d634e8d7e7828f8d1a52, type: 3}
-  m_PrefabInstance: {fileID: 1884430357}
+  m_PrefabInstance: {fileID: 1379093875}
   m_PrefabAsset: {fileID: 0}
---- !u!1 &1961344982
+--- !u!1 &1728605395
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -266,43 +300,9 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 1961344983}
-  m_Layer: 0
-  m_Name: T_Dongnae_4_1
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &1961344983
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1961344982}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 2047742872}
-  - {fileID: 1884430358}
-  - {fileID: 817875393}
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &2047742871
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 2047742872}
-  - component: {fileID: 2047742874}
-  - component: {fileID: 2047742873}
+  - component: {fileID: 1728605396}
+  - component: {fileID: 1728605398}
+  - component: {fileID: 1728605397}
   m_Layer: 0
   m_Name: Terrain
   m_TagString: Untagged
@@ -310,28 +310,28 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 2147483647
   m_IsActive: 1
---- !u!4 &2047742872
+--- !u!4 &1728605396
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2047742871}
+  m_GameObject: {fileID: 1728605395}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 256, y: -20, z: -512}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 1961344983}
+  m_Father: {fileID: 73687200}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!154 &2047742873
+--- !u!154 &1728605397
 TerrainCollider:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2047742871}
+  m_GameObject: {fileID: 1728605395}
   m_Material: {fileID: 0}
   m_IncludeLayers:
     serializedVersion: 2
@@ -345,13 +345,13 @@ TerrainCollider:
   serializedVersion: 2
   m_TerrainData: {fileID: 15600000, guid: 942490671843cfb449b97539f1514c7f, type: 2}
   m_EnableTreeColliders: 1
---- !u!218 &2047742874
+--- !u!218 &1728605398
 Terrain:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2047742871}
+  m_GameObject: {fileID: 1728605395}
   m_Enabled: 1
   serializedVersion: 6
   m_TerrainData: {fileID: 15600000, guid: 942490671843cfb449b97539f1514c7f, type: 2}
@@ -390,4 +390,4 @@ Terrain:
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 1961344983}
+  - {fileID: 73687200}

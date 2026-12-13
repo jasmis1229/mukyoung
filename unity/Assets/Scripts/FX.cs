@@ -16,7 +16,7 @@ public class FX : MonoBehaviour
     ParticleSystem psAdd, psAlpha, psUn;
     public static float slowScale = 1f;   // v0.7e 필살기 클로즈업 동안 시간 느리게
     public static void Slow(float s) { slowScale = s; if (!Game.Paused) Time.timeScale = s; }
-    Mesh octa, ringMesh, quad;
+    Mesh octa, ringMesh, quad, quadXY;
     Texture2D soft;
 
     class Timed { public Transform t; public float time, life, delay, h, grow; public Material m; public int kind; public Color c; }
@@ -132,7 +132,7 @@ public class FX : MonoBehaviour
     // ---------- 보스 공격 바닥 경고 (붉은 원·직사각형, 안쪽이 차오르면 맞음) ----------
     public static Tele TeleCircle(Vector3 p, float r, float d)
     {
-        var root = new GameObject("TeleCircle").transform; root.SetParent(I.transform, false); root.position = new Vector3(p.x, 0.04f, p.z);
+        var root = new GameObject("TeleCircle").transform; root.SetParent(I.transform, false); root.position = new Vector3(p.x, Game.I ? 0.04f : p.y + 0.08f, p.z);   // v0.9b 오픈월드는 지면 높이
         I.Disc(root, r, new Color(1f, 0.15f, 0.12f, 0.20f), 0);
         var edge = new GameObject("edge"); edge.transform.SetParent(root, false); edge.transform.localPosition = Vector3.up * 0.02f; edge.transform.localScale = Vector3.one * r;
         edge.AddComponent<MeshFilter>().sharedMesh = I.ringMesh; var em = new Material(I.addMat); em.SetTexture("_BaseMap", Texture2D.whiteTexture); em.SetColor("_BaseColor", new Color(2.2f, 0.4f, 0.3f, 1));
@@ -142,7 +142,7 @@ public class FX : MonoBehaviour
     }
     public static Tele TeleRect(Vector3 p, float yaw, float len, float w, float d)
     {
-        var root = new GameObject("TeleRect").transform; root.SetParent(I.transform, false); root.position = new Vector3(p.x, 0.04f, p.z); root.rotation = Quaternion.Euler(0, yaw, 0);
+        var root = new GameObject("TeleRect").transform; root.SetParent(I.transform, false); root.position = new Vector3(p.x, Game.I ? 0.04f : p.y + 0.08f, p.z); root.rotation = Quaternion.Euler(0, yaw, 0);
         var back = I.QuadObj(root, new Color(1f, 0.15f, 0.12f, 0.22f)); back.localScale = new Vector3(w, 1, len); back.localPosition = new Vector3(0, 0, len / 2);
         var fill = I.QuadObj(root, new Color(1f, 0.22f, 0.15f, 0.45f)); fill.localScale = new Vector3(w, 1, 0.01f); fill.localPosition = new Vector3(0, 0.01f, 0);
         var t = new Tele { root = root, fill = fill, d = d, rect = true, len = len }; I.teles.Add(t); return t;
@@ -160,6 +160,25 @@ public class FX : MonoBehaviour
         var go = new GameObject("quad"); go.transform.SetParent(parent, false);
         go.AddComponent<MeshFilter>().sharedMesh = quad; var m = new Material(alphaMat); m.SetTexture("_BaseMap", Texture2D.whiteTexture); m.SetColor("_BaseColor", c);
         go.AddComponent<MeshRenderer>().sharedMaterial = m; return go.transform;
+    }
+
+    // v0.9b: 빛나는 덩어리(도깨비불 심지·불덩이) — 가산 재질 팔면체
+    // soft = true: 부드러운 원 텍스처를 붙인 세로 사각형(카메라를 보게 돌려서 씀 — 불꽃·빛무리). false: 딱딱한 팔면체
+    public static Transform GlowBall(Transform parent, Color c, float size, bool soft = false)
+    {
+        var go = new GameObject("glow"); go.transform.SetParent(parent, false); go.transform.localScale = Vector3.one * size;
+        if (soft && I.quadXY == null)
+        {
+            I.quadXY = new Mesh { name = "quadXY" };
+            I.quadXY.vertices = new[] { new Vector3(-0.5f, -0.5f, 0), new Vector3(0.5f, -0.5f, 0), new Vector3(0.5f, 0.5f, 0), new Vector3(-0.5f, 0.5f, 0) };
+            I.quadXY.uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) };
+            I.quadXY.triangles = new[] { 0, 2, 1, 0, 3, 2, 0, 1, 2, 0, 2, 3 };   // 양면
+            I.quadXY.RecalculateBounds();
+        }
+        go.AddComponent<MeshFilter>().sharedMesh = soft ? I.quadXY : Octa;
+        var m = new Material(I.addMat); if (!soft) m.SetTexture("_BaseMap", Texture2D.whiteTexture); m.SetColor("_BaseColor", c);
+        var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = m; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        return go.transform;
     }
 
     // ---------- 피해 숫자 ----------

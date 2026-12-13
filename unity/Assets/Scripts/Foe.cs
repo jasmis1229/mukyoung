@@ -40,8 +40,24 @@ public abstract class Foe : MonoBehaviour
         if (flashT > 0) { flashT -= Time.deltaTime; if (flashT <= 0) SetFlash(new Color(0, 0, 0, 0)); }
     }
 
-    // 골목 안에 묶어 둠
-    protected static Vector3 Clamp(Vector3 p) { p.x = Mathf.Clamp(p.x, -6.2f, 6.2f); p.y = 0; return p; }
+    // 프롤로그: 골목 안에 묶어 둠(높이 0). v0.9b 오픈월드: 지형 높이를 따라감
+    protected static Vector3 Clamp(Vector3 p)
+    {
+        if (Game.I) { p.x = Mathf.Clamp(p.x, -6.2f, 6.2f); p.y = 0; return p; }
+        p.y = GroundY(p, p.y); return p;
+    }
+    public static float GroundY(Vector3 p, float fallback)
+    {
+        foreach (var t in Terrain.activeTerrains)
+        {
+            var o = t.GetPosition(); var s = t.terrainData.size;
+            if (p.x >= o.x && p.z >= o.z && p.x <= o.x + s.x && p.z <= o.z + s.z) return t.SampleHeight(p) + o.y;
+        }
+        return fallback;
+    }
+    // v0.9b: 오픈월드 무리 — 다가오기 전엔 제자리(aggro=false), 무리 이름(처치 판정)
+    public string pack; public bool aggro = true; public Vector3 home;
+    public virtual void SetAggro(bool on) { aggro = on; }
 
     public static Foe Nearest(Vector3 p, float range)
     {

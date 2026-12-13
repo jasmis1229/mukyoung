@@ -11,7 +11,7 @@ public class StoryBot : MonoBehaviour
     bool on; string dir = "."; int quitAt = -1;
     readonly List<string> log = new List<string>();
     float total, advT, stuckT, legT, statT, frames, frameSum, worst; int shotN, lastStep = -99, talkShotStep = -99; bool mapShot, busy;
-    Vector3 stuckPos; int sideSgn = 1; float sideT;
+    Vector3 stuckPos; int sideSgn = 1, blockN; float sideT;
     // 길 찾기 대신 순회 경로(tourPoints, 성벽 문·다리를 지나는 검증된 길)를 따라감: 가까운 마디 → 목표에 가까운 마디(짧은 방향) → 목표
     readonly List<int> route = new List<int>(); int routeStep = -1;
     int travelTo = -1;   // 목표 가까이에 연결된 이음문이 있으면 사람처럼 빠른 이동부터
@@ -114,6 +114,8 @@ public class StoryBot : MonoBehaviour
         if (s.type == "travel") { Stop(); GameInput.oMap = true; return; }
         if (!mapShot && w.step >= 2) { Stop(); GameInput.oMap = true; return; }   // 지도 화면 한 번 확인
 
+        // v0.9b 싸움: 깨어난 적이 16m 안에 있으면 먼저 싸움(경로는 싸운 뒤 다시)
+        if (FightTick(w, p, dt)) { routeStep = -1; return; }
         var tq = w.QuestTarget; if (!tq.HasValue) { Stop(); return; }
         var tgt = tq.Value; var pos = p.transform.position;
         if (routeStep != w.step)
@@ -134,7 +136,7 @@ public class StoryBot : MonoBehaviour
         {
             int ni = route[0]; var np = nodes[ni];
             float nr = names[ni].StartsWith("bridge") ? 1.8f : 5f;
-            if (Flat(np - pos).magnitude < nr || Flat(tgt - pos).magnitude < Flat(tgt - np).magnitude * 0.5f && Flat(tgt - pos).magnitude < 60f) { route.RemoveAt(0); legT = 0; return; }   // 마디마다 구간 시간 새로(긴 경로를 '막힘'으로 잘못 봤음)
+            if (Flat(np - pos).magnitude < nr || Flat(tgt - pos).magnitude < Flat(tgt - np).magnitude * 0.5f && Flat(tgt - pos).magnitude < 60f) { route.RemoveAt(0); legT = 0; blockN = 0; return; }   // 마디마다 구간 시간 새로(긴 경로를 '막힘'으로 잘못 봤음)
             tgt = np;
         }
         var d = tgt - pos; d.y = 0;
@@ -147,14 +149,68 @@ public class StoryBot : MonoBehaviour
             return;
         }
         var cam = CamRig.I; var dn = d.normalized;
-        if (sideT > 0) { sideT -= dt; dn = (Vector3.Cross(Vector3.up, dn) * sideSgn * 0.9f + dn * 0.35f).normalized; }
+        if (sideT > 0) { sideT -= dt; dn = (Vector3.Cross(Vector3.up, dn) * sideSgn * 0.9f + dn * (blockN >= 2 ? -0.6f : 0.35f)).normalized; }   // 두 번째부터는 뒤로 물러나며 옆으로(문 기둥 앞에서 제자리 왕복하던 문제)
         GameInput.oMove = new Vector2(Vector3.Dot(dn, cam.Right), Vector3.Dot(dn, cam.Forward));
         GameInput.oRun = d.magnitude > 6f;
         float want = Mathf.Atan2(dn.x, dn.z) * Mathf.Rad2Deg;
         GameInput.oLook = new Vector2(Mathf.Clamp(Mathf.DeltaAngle(cam.yaw, want) * 0.6f, -20, 20), 0);
         stuckT += dt;
-        if (stuckT > 4f) { if ((pos - stuckPos).magnitude < 1f) { sideT = 1.5f; sideSgn = -sideSgn; Log($"SB_BLOCKED near {pos.ToString("F0")} step={w.step}"); } stuckT = 0; stuckPos = pos; }
+        if (stuckT > 4f) { if ((pos - stuckPos).magnitude < 1f) { blockN++; sideT = 1.5f + 0.5f * Mathf.Min(blockN, 4); if (blockN % 2 == 0) sideSgn = -sideSgn; Log($"SB_BLOCKED near {pos.ToString("F0")} step={w.step}"); } stuckT = 0; stuckPos = pos; }
         if (legT > 120f) { Log($"SB_STUCK step={w.step} at {pos.ToString("F0")}"); Shot($"stuck_{w.step}"); p.Teleport(tgt + Vector3.up, 0); legT = 0; }
+    }
+
+    float atkT, dodgeT, fightShotT; int kills0 = -1;
+    bool FightTick(WorldDirector w, Player p, float dt)
+    {
+        var pos = p.transform.position; atkT -= dt; dodgeT -= dt; fightShotT -= dt;
+        Foe f = null; float bd = 16f;
+        foreach (var o in Foe.All) { if (o.dead || !o.aggro) continue; float d0 = Flat(o.Pos - pos).magnitude; if (d0 < bd) { bd = d0; f = o; } }
+        if (!f) return false;
+        if (fightShotT <= 0 && p.Possessed) { fightShotT = 25f; StartCoroutine(ShotAfter($"fight_{w.step}_{f.GetType().Name}", 0.05f)); }
+        var cam = CamRig.I; Vector3 move = Vector3.zero;
+        // 바닥 경고 안이면 밖으로 + 회피
+        foreach (var t in FX.I.Teles)
+        {
+            if (!t.root) continue;
+            Vector3 local = t.root.InverseTransformPoint(pos);
+            bool inside = t.rect ? (Mathf.Abs(local.x) < t.root.GetChild(0).localScale.x * 0.5f + 0.6f && local.z > -1f && local.z < t.len + 0.6f)
+                                 : Flat(pos - t.root.position).magnitude < t.root.GetChild(0).localScale.x + 0.6f;
+            if (inside)
+            {
+                move = t.rect ? t.root.right * Mathf.Sign(local.x == 0 ? 1 : local.x) : Flat(pos - t.root.position).normalized;
+                if (move.sqrMagnitude < 0.01f) move = Vector3.right;
+                if (t.t > t.d - 0.3f && dodgeT <= 0) { GameInput.oDodge = true; dodgeT = 0.7f; }
+                break;
+            }
+        }
+        float dist = Flat(f.Pos - pos).magnitude - f.radius;
+        Vector3 goal = f.Pos;
+        if (f is Crab)
+        {
+            // 게딱지: 정면이면 뒤로 돌아 들어감
+            var toMe = Flat(pos - f.Pos).normalized;
+            if (Vector3.Dot(toMe, f.transform.forward) > 0.2f) goal = f.Pos - f.transform.forward * 2.2f + Vector3.Cross(Vector3.up, f.transform.forward) * 2.5f;
+        }
+        if (move == Vector3.zero)
+        {
+            var dg = Flat(goal - pos);
+            if (dg.magnitude > 1.4f) move = dg.normalized;
+            else move = Flat(f.Pos - pos).normalized * 0.15f;
+        }
+        GameInput.oMove = new Vector2(Vector3.Dot(move, cam.Right), Vector3.Dot(move, cam.Forward));
+        GameInput.oRun = dist > 5f;
+        float want = Mathf.Atan2(f.Pos.x - pos.x, f.Pos.z - pos.z) * Mathf.Rad2Deg;
+        GameInput.oLook = new Vector2(Mathf.Clamp(Mathf.DeltaAngle(cam.yaw, want) * 0.5f, -20, 20), 0);
+        bool behindCrab = !(f is Crab) || Vector3.Dot(Flat(pos - f.Pos).normalized, f.transform.forward) < 0.3f;
+        if (dist < 2.4f && atkT <= 0 && behindCrab) { GameInput.oAttack = true; atkT = 0.18f; }
+        int near = 0; foreach (var o in Foe.All) if (!o.dead && o.aggro && Flat(o.Pos - pos).magnitude < 4.5f + o.radius) near++;
+        if (p.Possessed)
+        {
+            if (p.cq <= 0 && near >= 2) GameInput.oQ = true;
+            if (p.ce <= 0 && dist > 4f && dist < 9f) GameInput.oE = true;
+            if (p.gauge >= 100 && dist < 6f) GameInput.oR = true;
+        }
+        return true;
     }
 
     IEnumerator ShotAfter(string n, float t) { busy = true; Stop(); yield return new WaitForSecondsRealtime(t); Shot(n); yield return new WaitForSecondsRealtime(0.3f); busy = false; }

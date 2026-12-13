@@ -158,8 +158,24 @@
 <tr><td>크레인 목표에 못 감</td><td>목표가 창고 건물 안쪽 → 창고 사이 부두로 옮김</td></tr></table>
 </div>
 
+<div class="ver"><div class="date">12/14 새벽</div><h3>v0.9b — 1부 전투: 몰래 빙의, 게딱지·도깨비불, 적 무리</h3>
+<div class="grid g3"><figure class=""><img loading="lazy" src="img/v09b_possess.jpg" alt="몰래 빙의"><figcaption>적이 다가오면 몰래 빙의</figcaption></figure><figure class=""><img loading="lazy" src="img/v09b_crab.jpg" alt="게딱지"><figcaption>게딱지 — 앞은 단단, 뒤가 약점</figcaption></figure><figure class=""><img loading="lazy" src="img/v09b_wisp.jpg" alt="도깨비불"><figcaption>도깨비불 — 거리를 두고 불덩이</figcaption></figure></div>
+<p>1부의 주인공은 평소엔 '그냥 운반원'. 적이 다가오면 묵영이 몰래 몸을 빌리고, 싸움이 끝나면 다시 옷 속으로 숨는다. 보스 모티브를 한국 설화에서 가져오기로 한 김에 일반 이형도 한국식으로.</p>
+<table><tr><th>한 일</th><th>내용</th></tr>
+<tr><td>몰래 빙의</td><td>깨어난 적이 14m 안 → 빙의, 30m 안에 적이 없는 채로 3초 → 해제. 오가도 체력 비율 유지(빙의로 회복하는 꼼수 방지). 싸우는 중엔 이음문 금지</td></tr>
+<tr><td>게딱지</td><td>Blender로 몸통·다리·집게를 따로 만들어 코드로 걷기·집게 들기. 앞에서 치면 피해 20%, 뒤는 150%+휘청 → 회피로 돌아 들어가 뒤치기를 배움</td></tr>
+<tr><td>도깨비불</td><td>모델 없이 카메라를 보는 빛+불티. 거리를 두고 맴돌다 발밑 붉은 원에 불덩이, 가까이 가면 흩어졌다 다시 모임</td></tr>
+<tr><td>적 무리</td><td>10곳(재들개·게딱지·도깨비불). 다가오면 생기고 깨어나며, 멀어지면 거두고, 다 잡으면 150초 뒤 다시. 의뢰 전용 무리 3곳은 의뢰 단계에서만</td></tr></table>
+<table><tr><th>봇이 찾은 문제</th><th>원인 → 한 일</th></tr>
+<tr><td>의뢰 무리를 잡자마자 다시 나타남</td><td>완료 대사가 나오는 동안 '그 단계'가 아직이라 다시 생김 → 잡은 뒤엔 단계가 끝날 때까지 안 생김</td></tr>
+<tr><td>봇이 컨테이너 더미 위로 순간이동</td><td>게딱지 무리 자리가 컨테이너 위 → 물체에서 7m 떨어진 빈자리를 자동으로 찾음</td></tr>
+<tr><td>도깨비불이 분홍 결정처럼 보임</td><td>딱딱한 팔면체 → 부드러운 빛 + 위로 치솟는 불티</td></tr>
+<tr><td>도깨비불이 죽으면 날아가던 불덩이가 공중에 멈춤</td><td>불덩이를 도깨비불이 돌림 → 효과 관리자가 끝까지 돌림</td></tr></table>
+<p><b>결과</b> — 의뢰 봇이 싸움을 포함해 처음부터 본체 직전까지 8분 30초, 쓰러짐 0. 프롤로그 봇 1분 47초 그대로.</p>
+</div>
+
 <h2><span class="k">NEXT</span>다음에 할 것</h2>
-<ul class="clean"><li>v0.9b: 싸울 때만 몰래 빙의, 적 무리(재들개·게딱지·도깨비불), 소재·상인</li><li>v0.9c: 동료 각성자 하린과 거점 NPC</li><li>v0.9d: 본체 불가사리</li><li>맵: 높은 산 바위 변화·폭포 같은 랜드마크, 낮밤</li><li>머리카락·갈기 흔들림(스프링 본)</li></ul>
+<ul class="clean"><li>v0.9c: 동료 각성자 하린과 거점 NPC</li><li>v0.9d: 본체 불가사리</li><li>맵: 높은 산 바위 변화·폭포 같은 랜드마크, 낮밤</li><li>머리카락·갈기 흔들림(스프링 본)</li></ul>
 </div>
 <footer>묵영(墨影) 개발 기록 · 만들어 보고 있는 중인 개인 프로젝트예요 · 최종 갱신 <!--UPDATED-->2026-12-14 · <a href="https://github.com/jasmis1229/mukyoung">저장소</a></footer>
 </body></html>

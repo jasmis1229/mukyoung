@@ -9,13 +9,14 @@ using UnityEngine;
 //   talk   — (x,z) 반지름 r 안에서 F(prompt 표시) → 완료
 //   gate   — 이음문 gate번을 발견하면 완료
 //   travel — 이음문 gate번으로 빠른 이동해서 도착하면 완료
+//   clear  — 적 무리 pack(의뢰 전용 무리는 이 단계에서만 나옴)을 모두 처치하면 완료 (v0.9b)
 //   end    — 마지막(목표 글만 표시)
 // 완료하면 lines(있으면)를 보여 준 뒤 다음 단계. 대사의 {name}은 플레이어 이름.
 [Serializable] public class StoryLine { public string w; public string t; }
 [Serializable]
 public class StoryStep
 {
-    public string id, type, obj, prompt, toast, toastSub;
+    public string id, type, obj, prompt, toast, toastSub, pack;
     public float x, z, r = 8f;
     public int gate = -1;
     public StoryLine[] lines;
