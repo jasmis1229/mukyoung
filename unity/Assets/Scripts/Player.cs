@@ -70,7 +70,7 @@ public class Player : MonoBehaviour
         cc.enabled = false; transform.SetPositionAndRotation(p, Quaternion.Euler(0, yaw, 0)); cc.enabled = true; vy = 0;
     }
 
-    bool CanAct => Game.I && Game.I.ControlEnabled && !dead && down <= 0 && hurtT <= 0;
+    bool CanAct => Director.I && Director.I.ControlEnabled && !dead && down <= 0 && hurtT <= 0;
 
     void Update()
     {
@@ -82,7 +82,7 @@ public class Player : MonoBehaviour
         // v0.7b: 대화 중에 서 있으면 '대화 대기' 동작(전투 대기 자세 대신 편하게 선 자세)
         if (Has(Anim, "Talk") && !Possessed && !dead)
         {
-            bool talking = Game.I && Game.I.Talking && CurrentSpeed < 0.2f && !Busy;
+            bool talking = Director.I && Director.I.Talking && CurrentSpeed < 0.2f && !Busy;
             var info = Anim.GetCurrentAnimatorStateInfo(0); bool inTalk = info.IsName("Talk");
             if (talking && !inTalk && !Anim.IsInTransition(0)) { Anim.SetFloat("ASpd", 1f); Anim.CrossFadeInFixedTime("Talk", 0.35f); }
             else if (!talking && inTalk && !Anim.IsInTransition(0)) Anim.CrossFadeInFixedTime("Locomotion", 0.3f);
@@ -310,8 +310,8 @@ public class Player : MonoBehaviour
         var prevMode = an.updateMode; an.updateMode = AnimatorUpdateMode.UnscaledTime;
         an.SetFloat("Speed", 0);
         if (clip) { an.SetFloat("ASpd", 1f); an.CrossFadeInFixedTime("Beam", 0.12f, 0, 0f); } else an.CrossFadeInFixedTime("Locomotion", 0.1f);
-        var ph0 = Game.I ? Game.I.phase : default;
-        if (Game.I) Game.I.Letterbox(true);
+        var ph0 = Director.I ? Director.I.SceneEpoch : 0;
+        if (Director.I) Director.I.Letterbox(true);
         FX.Slow(0.05f);
         UltStage = 1; ultNameT = 1.3f;
         // v0.7g: 묵영파 전용 효과음(모으기→발사→광선 유지). 음원이 없으면 예전 소리 조합
@@ -490,7 +490,7 @@ public class Player : MonoBehaviour
         Object.Destroy(root.gameObject); Object.Destroy(mCore); Object.Destroy(mOuter); Object.Destroy(mInk);
         if (aim && !clip) for (float t = 0; t < 0.25f; t += Time.deltaTime) { aim.weight = 1 - t / 0.25f; yield return null; }
         if (aim) aim.weight = 0;
-        if (Game.I && Game.I.phase == ph0) Game.I.Letterbox(false);   // 도중에 장면이 바뀌었으면(보스 처치 연출 등) 건드리지 않음
+        if (Director.I && Director.I.SceneEpoch == ph0) Director.I.Letterbox(false);   // 도중에 장면이 바뀌었으면(보스 처치 연출 등) 건드리지 않음
         cast = 0; inv = 0.4f; UltStage = 0;
         if (!dead) Anim.CrossFadeInFixedTime("Locomotion", 0.2f);
         Debug.Log($"ULT_DONE hits={hitT.Count} sfx={ultSfx}");
@@ -502,7 +502,7 @@ public class Player : MonoBehaviour
 
     public void Hurt(float d, Vector3 from, float knock = 7f)
     {
-        if (inv > 0 || dead || !(Game.I && Game.I.ControlEnabled)) return;
+        if (inv > 0 || dead || !(Director.I && Director.I.ControlEnabled)) return;
         hp = Mathf.Max(0, hp - d); inv = 0.6f;
         Sfx.Play("hurt"); FX.Shake(0.32f); FX.DmgNum(transform.position + Vector3.up * 1.9f, d, new Color(1f, 0.35f, 0.35f));
         FX.Flash(0.25f, new Color(0.8f, 0.05f, 0.08f));
@@ -513,7 +513,7 @@ public class Player : MonoBehaviour
         {
             dead = true;
             if (Has(Anim, "Die")) { Anim.SetFloat("ASpd", 1.1f); Anim.CrossFadeInFixedTime("Die", 0.08f); }
-            if (Game.I) Game.I.OnPlayerDie(); return;
+            if (Director.I) Director.I.OnPlayerDie(); return;
         }
         hurtT = 0.28f;
         if (Has(Anim, "Hit") && dodge <= 0 && dash <= 0)

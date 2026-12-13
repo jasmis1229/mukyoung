@@ -6,7 +6,7 @@ Set-Location $R
 foreach ($d in 'Assets','Packages','ProjectSettings') { robocopy "$M\MukyoungUnity\$d" "$R\unity\$d" /MIR /NFL /NDL /NJH /NJS /NP | Out-Null }
 # 2) 도구 스크립트
 New-Item -ItemType Directory -Force "$R\tools\blender" | Out-Null
-foreach ($f in 'cycle2.ps1','unity_run.ps1','test_save.ps1') { if (Test-Path "$M\$f") { Copy-Item "$M\$f" "$R\tools\" -Force } }
+foreach ($f in 'cycle2.ps1','unity_run.ps1','test_save.ps1','world_run.ps1') { if (Test-Path "$M\$f") { Copy-Item "$M\$f" "$R\tools\" -Force } }
 Get-ChildItem "$M\_inbox\b1\*.py" | % { Copy-Item $_.FullName "$R\tools\blender\" -Force }
 Copy-Item "$M\tools_site\site_images.ps1" "$R\tools\" -Force
 # 3) 사이트 그림(최신 자동 플레이 스크린샷 등)

@@ -42,10 +42,10 @@ public class CamRig : MonoBehaviour
             pivot = target.position + Vector3.up * pivotH; return;
         }
         float dt = Time.unscaledDeltaTime;
-        if (!Game.Paused)
+        if (!Director.Paused)
         {
             var d = GameInput.Look();
-            if (Game.I == null || Game.I.ControlEnabled || Game.I.FreeLook)
+            if (Director.I == null || Director.I.ControlEnabled || Director.I.FreeLook)
             {
                 yaw += d.x * sensitivity;
                 pitch = Mathf.Clamp(pitch - d.y * sensitivity, minPitch, maxPitch);

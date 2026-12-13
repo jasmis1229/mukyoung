@@ -6,13 +6,14 @@ using UnityEngine;
 
 // 프롤로그 진행 전체: 장면 순서, 대사, 체크포인트, 세이브, 통계.
 // 장면 흐름은 세계관 설정서 '프롤로그 시나리오' 9장면 + 웹 프로토타입 v0.5에서 다듬은 대사.
-public class Game : MonoBehaviour
+// v0.8a: 공통 부분(대사·화면 상태·조작·일시정지)은 Director로 옮김 — 여기는 프롤로그 전용
+public class Game : Director
 {
-    public static Game I;
-    public static bool Paused;
+    public static new Game I;
 
     public enum Ph { Title, Store, Walk, Alarm, Chase, Shrine, Fight1, ToBoss, BossIntro, Boss, After, Memory, Drone, End, Intro }
-    public Ph phase = Ph.Title;
+    Ph _phase = Ph.Title;
+    public Ph phase { get => _phase; set { if (_phase != value) { _phase = value; SceneEpoch++; } } }
 
     [Header("장면 참조 (MukSetup이 채움)")]
     public Player player;
@@ -30,12 +31,12 @@ public class Game : MonoBehaviour
     public Texture2D[] introTex;   // 오프닝 세계관 컷씬 그림(Assets/UI/intro_1~6)
 
     public const float EZ = -14f;           // 침식점 중심 z
-    public string PlayerName = "한결";
-
-    bool ctrl;
-    public bool Talking => dlg != null;
-    public bool ControlEnabled => ctrl && !Paused && !Talking && phase != Ph.Title && phase != Ph.Intro;
-    public bool FreeLook => phase != Ph.Title && phase != Ph.Intro && !Paused && !Talking;
+    public override bool ControlEnabled => base.ControlEnabled && phase != Ph.Title && phase != Ph.Intro;
+    public override bool FreeLook => phase != Ph.Title && phase != Ph.Intro && base.FreeLook;
+    public override bool ShowBars => phase != Ph.Store && phase != Ph.Walk;
+    public override Foe BossFoe => phase == Ph.Boss && oni ? oni : null;
+    public override string BossName => "본체 · 오니";
+    public override string PauseHelp => base.PauseHelp + "\n체크포인트: 계약 직후, 본체 앞 (타이틀의 '이어하기')";
 
     // ================= 오프닝 컷씬 (v0.7) =================
     // 이름 입력 → 세계관 역사를 그림 6장 + 내레이션으로 보여 주고 → 주인공 시점(가게)으로.
@@ -77,34 +78,28 @@ public class Game : MonoBehaviour
     bool doorOpen, fight1Done, orbDone, ambush1, ambush2, wave2;
     float spawnT;
     Vector3 cpPos; float cpYaw;
-    float startTime; public int deaths; public int lootN;
-    readonly Dictionary<string, int> loot = new Dictionary<string, int>();
+    float startTime;
     float eroScale, eroTarget;
     Transform orb, drone;
     AudioSource droneSnd;
 
-    // 화면 상태 (UI가 읽음)
-    public string objective = "", tip = ""; public float tipT;
-    public string toastTitle, toastSub; public float toastT;
-    public bool letterbox; public float lb;
-    public float fade, fadeTarget;
-    public readonly List<(string text, float t)> lootFeed = new List<(string, float)>();
-    public string prompt;
+    // 화면 상태 (프롤로그 전용 화면)
     public bool showMemory, showEnd, showPossessCut; public float possessCutT;
     public string endTime;
 
-    // 대사
-    public class Line { public string who, text; public Line(string w, string t) { who = w; text = t; } }
-    public List<Line> dlg; public int dlgIdx; public float dlgType; Action dlgCb;
-
-    void Awake()
+    protected override void Awake()
     {
-        I = this; Paused = false; Time.timeScale = 1;
-        Foe.All.Clear();
+        base.Awake(); I = this;
     }
+
+    public const string WorldScene = "World_Dongnae";
+    public static bool WorldAvailable => Application.CanStreamedLevelBeLoaded(WorldScene);   // 웹판(프롤로그만)에선 false
+    public void GoWorld() { Paused = false; Time.timeScale = 1; AudioListener.pause = false; UnityEngine.SceneManagement.SceneManager.LoadScene(WorldScene); }
 
     void Start()
     {
+        // v0.8b: -world 로 실행하면 바로 오픈월드(동래 해안 그레이박스)로
+        if (Array.IndexOf(Environment.GetCommandLineArgs(), "-world") >= 0 && WorldAvailable) { GoWorld(); return; }
         PlayerName = PlayerPrefs.GetString("muk_name", "한결");
         if (muk) muk.gameObject.SetActive(false);
         if (trueMuk) trueMuk.gameObject.SetActive(false);
@@ -171,12 +166,6 @@ public class Game : MonoBehaviour
         Tip("저장했어요", 2);
     }
 
-    public static void LockCursor(bool on)
-    {
-        if (GameInput.overrideOn) return;
-        Cursor.lockState = on ? CursorLockMode.Locked : CursorLockMode.None; Cursor.visible = !on;
-    }
-
     // ================= 메인 루프 =================
     void Update()
     {
@@ -186,11 +175,7 @@ public class Game : MonoBehaviour
         if (Paused) return;
         if (ctrl && !Talking && !showMemory && GameInput.ClickToLock() && !GameInput.Locked) LockCursor(true);
 
-        UpdateDialogue(dt);
-        tipT -= dt; toastT -= dt;
-        for (int i = lootFeed.Count - 1; i >= 0; i--) { var l = lootFeed[i]; l.t -= dt; lootFeed[i] = l; if (l.t <= 0) lootFeed.RemoveAt(i); }
-        lb = Mathf.MoveTowards(lb, letterbox ? 1 : 0, Time.unscaledDeltaTime * 3);   // 필살기 느린 시간에도 같은 속도
-        fade = Mathf.MoveTowards(fade, fadeTarget, dt * 2.2f);
+        UpdateCommon(dt);
         if (possessCutT > 0) { possessCutT -= dt; showPossessCut = possessCutT > 0; }
 
         UpdateErosion(dt);
@@ -619,7 +604,7 @@ public class Game : MonoBehaviour
     }
 
     // ================= 죽음 · 다시 시작 =================
-    public void OnPlayerDie()
+    public override void OnPlayerDie()
     {
         ctrl = false; deaths++;
         After(1f, () => fadeTarget = 1);
@@ -651,16 +636,10 @@ public class Game : MonoBehaviour
         });
     }
 
-    public void OnDogKilled(Dog d)
+    public override void OnDogKilled(Dog d)
     {
         AddLoot(UnityEngine.Random.value < 0.5f ? "재들개의 가죽" : "재들개의 뼈");
         if (UnityEngine.Random.value < 0.35f) After(0.3f, () => AddLoot("작은 이형의 핵"));
-    }
-
-    void AddLoot(string n)
-    {
-        loot.TryGetValue(n, out int c); loot[n] = c + 1; lootN++;
-        lootFeed.Add(($"획득 · {n}", 2.6f)); while (lootFeed.Count > 6) lootFeed.RemoveAt(0); Sfx.Play("loot", 0.6f);
     }
 
     // R 기술 연출: 묵영의 본모습(큰 해태)이 잠깐 솟았다 사라짐
@@ -710,55 +689,14 @@ public class Game : MonoBehaviour
 
     void SetBack(float z) { if (backWall) backWall.position = new Vector3(0, 2, z + 0.5f); }
 
-    // ================= 대사 =================
-    static Line L(string w, string t) => new Line(w, t);
-    public string Fmt(string s) => s.Replace("{name}", PlayerName);
-
-    public void Say(Line[] lines, Action cb)
-    {
-        dlg = new List<Line>(lines); dlgIdx = 0; dlgType = 0; dlgCb = cb;
-        Sfx.Play("blip");
-    }
-    void UpdateDialogue(float dt)
-    {
-        if (dlg == null) return;
-        dlgType += dt * 38f;
-        if (GameInput.Advance())
-        {
-            int len = Fmt(dlg[dlgIdx].text).Length;
-            if (dlgType < len) dlgType = len;
-            else
-            {
-                dlgIdx++; dlgType = 0; Sfx.Play("blip");
-                if (dlgIdx >= dlg.Count) { dlg = null; var cb = dlgCb; dlgCb = null; cb?.Invoke(); }
-            }
-        }
-    }
-
-    // ================= 도우미 =================
-    public void Objective(string s) { objective = s; }
-    public void Tip(string s, float t) { tip = s; tipT = t; }
-    void Toast(string a, string b, float t) { toastTitle = a; toastSub = b; toastT = t; }
-    public void Letterbox(bool on) { letterbox = on; }
-    void ReleaseCam() { CamRig.I.focus = null; CamRig.I.wantDist = null; CamRig.I.wantYaw = null; CamRig.I.wantPitch = null; }
-    public void After(float t, Action f) { StartCoroutine(AfterCo(t, f)); }
-    IEnumerator AfterCo(float t, Action f) { yield return new WaitForSeconds(t); f(); }
     IEnumerator LerpLight(Light l, float to, float dur) { float a = l.intensity, t = 0; while (t < dur) { t += Time.deltaTime; l.intensity = Mathf.Lerp(a, to, t / dur); yield return null; } }
 
     Dog SpawnDog(Vector3 p) => Dog.Spawn(dogTemplate, p);
 
-    public void TogglePause()
+    public override void TogglePause()
     {
-        Paused = !Paused;
-        Time.timeScale = Paused ? 0 : 1;
-        AudioListener.pause = Paused;
+        base.TogglePause();
         LockCursor(!Paused && !showMemory);
-    }
-
-    public void Restart()
-    {
-        Paused = false; Time.timeScale = 1; AudioListener.pause = false;
-        UnityEngine.SceneManagement.SceneManager.LoadScene(0);
     }
 }
 

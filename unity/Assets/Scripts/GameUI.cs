@@ -93,35 +93,37 @@ public class GameUI : MonoBehaviour
 
     void OnGUI()
     {
-        var g = Game.I; if (!g) return;
+        var d = Director.I; if (!d) return;   // v0.8a: 공통 화면은 Director로, 프롤로그 전용 화면(타이틀·오프닝·기억 조각·엔딩)만 Game으로
+        var g = d as Game;
         Init();
         float s = Screen.height / RH;
         GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1));
         float w = W, h = RH;
         GUI.depth = 0;
 
-        if (g.phase == Game.Ph.Title) { DrawTitle(g, w, h); return; }
-        if (g.phase == Game.Ph.Intro) { DrawIntro(g, w, h); return; }
+        if (g && g.phase == Game.Ph.Title) { DrawTitle(g, w, h); return; }
+        if (g && g.phase == Game.Ph.Intro) { DrawIntro(g, w, h); return; }
+        bool showEnd = g && g.showEnd, showMemory = g && g.showMemory;
 
         // 레터박스
-        if (g.lb > 0) { float bh = 110 * g.lb; Rect(new Rect(0, 0, w, bh), Color.black); Rect(new Rect(0, h - bh, w, bh), Color.black); }
+        if (d.lb > 0) { float bh = 110 * d.lb; Rect(new Rect(0, 0, w, bh), Color.black); Rect(new Rect(0, h - bh, w, bh), Color.black); }
 
-        if (!g.showEnd && !g.showMemory) DrawHUD(g, w, h);
+        if (!showEnd && !showMemory) DrawHUD(d, w, h);
         DrawDamage(w, h, s);
 
-        if (g.dlg != null) DrawDialogue(g, w, h);
-        if (g.toastT > 0) DrawToast(g, w);
+        if (d.dlg != null) DrawDialogue(d, w, h);
+        if (d.toastT > 0) DrawToast(d, w);
         if (Player.I && Player.I.ultNameT > 0) DrawUltName(Player.I.ultNameT, w, h);
-        if (g.showPossessCut && g.possessTex) { float a = Mathf.Clamp01(g.possessCutT / 0.4f); var o = GUI.color; GUI.color = new Color(1, 1, 1, a); Img(new Rect(0, h * 0.18f, w, h * 0.64f), g.possessTex); GUI.color = o; }
-        if (g.showMemory) DrawMemory(g, w, h);
+        if (g && g.showPossessCut && g.possessTex) { float a = Mathf.Clamp01(g.possessCutT / 0.4f); var o = GUI.color; GUI.color = new Color(1, 1, 1, a); Img(new Rect(0, h * 0.18f, w, h * 0.64f), g.possessTex); GUI.color = o; }
+        if (showMemory) DrawMemory(g, w, h);
 
         // 화면 효과
         if (FX.I && FX.I.flash > 0) { var c = FX.I.flashColor; c.a = Mathf.Clamp01(FX.I.flash) * 0.7f; Rect(new Rect(0, 0, w, h), c); }
-        if (Player.I && g.ControlEnabled && Player.I.hp < Player.I.max * 0.25f) Rect(new Rect(0, 0, w, h), new Color(0.6f, 0, 0.05f, 0.18f + 0.08f * Mathf.Sin(Time.time * 6)));
-        if (g.fade > 0) Rect(new Rect(0, 0, w, h), new Color(0, 0, 0, g.fade));
+        if (Player.I && d.ControlEnabled && Player.I.hp < Player.I.max * 0.25f) Rect(new Rect(0, 0, w, h), new Color(0.6f, 0, 0.05f, 0.18f + 0.08f * Mathf.Sin(Time.time * 6)));
+        if (d.fade > 0) Rect(new Rect(0, 0, w, h), new Color(0, 0, 0, d.fade));
 
-        if (g.showEnd) DrawEnd(g, w, h);
-        if (Game.Paused) DrawPause(g, w, h);
+        if (showEnd) DrawEnd(g, w, h);
+        if (Director.Paused) DrawPause(d, w, h);
     }
 
     // ---------------- 타이틀 ----------------
@@ -232,11 +234,11 @@ public class GameUI : MonoBehaviour
         if (label != null) GUI.Label(new Rect(r.x + 8, r.y - 3, r.width, r.height + 6), label, St(20, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold));
     }
 
-    void DrawHUD(Game g, float w, float h)
+    void DrawHUD(Director g, float w, float h)
     {
         var p = Player.I; if (!p) return;
         float top = 30 + 110 * g.lb;
-        bool showBars = g.phase != Game.Ph.Store && g.phase != Game.Ph.Walk;
+        bool showBars = g.ShowBars;
         if (showBars)
         {
             Bar(new Rect(40, top, 380, 26), p.hp / p.max, p.Possessed ? new Color(0.25f, 0.85f, 0.75f) : new Color(0.85f, 0.3f, 0.3f), $"{Mathf.CeilToInt(p.hp)} / {p.max:0}");
@@ -263,11 +265,12 @@ public class GameUI : MonoBehaviour
             Skill(new Rect(w - 130, h - 150, 84, 84), "R", Player.UltName, p.gauge / 100f);
         }
         // 보스 체력
-        if (g.phase == Game.Ph.Boss && g.oni)
+        var boss = g.BossFoe;
+        if (boss)
         {
             float bw = 760, x = (w - bw) / 2;
-            Shadow(new Rect(x, top - 4, bw, 34), "본체 · 오니", St(24, new Color(1f, 0.6f, 0.6f), TextAnchor.MiddleCenter, FontStyle.Bold));
-            Bar(new Rect(x, top + 34, bw, 18), g.oni.hp / g.oni.max, new Color(0.85f, 0.15f, 0.2f), null);
+            Shadow(new Rect(x, top - 4, bw, 34), g.BossName, St(24, new Color(1f, 0.6f, 0.6f), TextAnchor.MiddleCenter, FontStyle.Bold));
+            Bar(new Rect(x, top + 34, bw, 18), boss.hp / boss.max, new Color(0.85f, 0.15f, 0.2f), null);
         }
         // 안내·상호작용
         if (g.tipT > 0 && !string.IsNullOrEmpty(g.tip) && g.dlg == null)
@@ -319,7 +322,7 @@ public class GameUI : MonoBehaviour
     }
 
     // ---------------- 대사창 ----------------
-    void DrawDialogue(Game g, float w, float h)
+    void DrawDialogue(Director g, float w, float h)
     {
         var line = g.dlg[g.dlgIdx];
         string who = g.Fmt(line.who), text = g.Fmt(line.text);
@@ -354,7 +357,7 @@ public class GameUI : MonoBehaviour
         GUI.Label(new Rect(x + 330, y + 40, 400, 60), "墨影波", St(40, new Color(0.4f, 1f, 0.9f, a)));
     }
 
-    void DrawToast(Game g, float w)
+    void DrawToast(Director g, float w)
     {
         float a = Mathf.Clamp01(g.toastT * 2) * (0.7f + 0.3f * Mathf.Sin(Time.time * 10));
         float bw = 820, x = (w - bw) / 2, y = 150;
@@ -379,11 +382,12 @@ public class GameUI : MonoBehaviour
         float x = w / 2 - 260, y = 380;
         void Row(string a, string b, int i) { GUI.Label(new Rect(x, y + i * 56, 300, 50), a, St(30, new Color(0.75f, 0.8f, 0.9f))); GUI.Label(new Rect(x + 300, y + i * 56, 260, 50), b, St(30, Color.white, TextAnchor.UpperRight, FontStyle.Bold)); }
         Row("플레이 시간", g.endTime ?? "-", 0); Row("쓰러진 횟수", g.deaths.ToString(), 1); Row("획득한 소재", g.lootN.ToString(), 2);
+        if (Game.WorldAvailable && GUI.Button(new Rect(w / 2 - 270, h - 350, 540, 70), "1부 · 동래 해안으로 (개발 중)", sBtn)) g.GoWorld();
         if (GUI.Button(new Rect(w / 2 - 270, h - 260, 250, 70), "처음부터", sBtn)) g.Restart();
         if (GUI.Button(new Rect(w / 2 + 20, h - 260, 250, 70), "종료", sBtn)) Application.Quit();
     }
 
-    void DrawPause(Game g, float w, float h)
+    void DrawPause(Director g, float w, float h)
     {
         Rect(new Rect(0, 0, w, h), new Color(0, 0, 0, 0.7f));
         Shadow(new Rect(0, 180, w, 80), "일시정지", St(56, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold));
@@ -391,6 +395,6 @@ public class GameUI : MonoBehaviour
         if (GUI.Button(new Rect(x, 330, 400, 70), "계속하기", sBtn)) g.TogglePause();
         if (GUI.Button(new Rect(x, 420, 400, 70), "타이틀로", sBtn)) g.Restart();
         if (GUI.Button(new Rect(x, 510, 400, 70), "게임 종료", sBtn)) Application.Quit();
-        GUI.Label(new Rect(0, 640, w, 200), "WASD 이동 · Shift 달리기 · Space/우클릭 회피 · 좌클릭/J 공격\nQ 결정 가시 · E 부식 돌진 · R 본모습(게이지) · F 대화 · 휠 확대/축소\n체크포인트: 계약 직후, 본체 앞 (타이틀의 '이어하기')", St(24, new Color(0.85f, 0.88f, 0.92f), TextAnchor.UpperCenter));
+        GUI.Label(new Rect(0, 640, w, 200), g.PauseHelp, St(24, new Color(0.85f, 0.88f, 0.92f), TextAnchor.UpperCenter));
     }
 }

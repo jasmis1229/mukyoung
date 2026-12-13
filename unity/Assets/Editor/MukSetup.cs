@@ -39,6 +39,7 @@ public static class MukSetup
         if (File.Exists($"{Root}/PossBeam/PossBeam.fbx")) SetupModel("PossBeam", true);   // v0.7f 묵영파 발사 동작(Blender에서 직접 만든 것, 애니메이션 전용)   // Quaternius 범용 애니메이션(CC0)
         foreach (var n in new[] { "Wolf", "MukSmall" }) SetupModel(n, false);
         MukWorld.Build();
+        MukRegion.Build();   // v0.8b: 오픈월드 '동래 해안' 그레이박스(뿌리 씬 + 칸 36개)
     }
 
     // ---------- URP ----------
@@ -500,7 +501,7 @@ public static class MukSetup
         PlayerSettings.runInBackground = true;
         var opts = new BuildPlayerOptions
         {
-            scenes = new[] { "Assets/Scenes/Prologue.unity" },
+            scenes = new[] { "Assets/Scenes/Prologue.unity" }.Concat(File.Exists(MukRegion.RootScene) ? MukRegion.AllScenes() : Enumerable.Empty<string>()).ToArray(),   // v0.8b: 오픈월드 씬(윈도우판만, 웹판은 프롤로그 고정)
             locationPathName = "Build/Mukyoung.exe",
             target = BuildTarget.StandaloneWindows64,
             options = BuildOptions.None

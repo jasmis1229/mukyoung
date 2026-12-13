@@ -42,7 +42,7 @@ public class Dog : Foe
         st = St.Dead; t = 0;
         FX.Burst(Pos + Vector3.up * 0.8f, 50, 2.8f, 1.4f, FX.Ash, 0.3f, 0.6f, false);
         FX.Burst(Pos + Vector3.up * 0.8f, 30, 3f, 0.8f, FX.Teal, 0.16f);
-        if (Game.I) Game.I.OnDogKilled(this);
+        if (Director.I) Director.I.OnDogKilled(this);
     }
 
     protected override void Update()
@@ -62,7 +62,7 @@ public class Dog : Foe
         Vector3 pos = Pos + kbv * dt;
         float want = d > 0.01f ? Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg : face;
         float pitch = 0, ys = 1, aspd = 1.9f;
-        bool ctrl = Game.I && Game.I.ControlEnabled;
+        bool ctrl = Director.I && Director.I.ControlEnabled;
 
         switch (st)
         {

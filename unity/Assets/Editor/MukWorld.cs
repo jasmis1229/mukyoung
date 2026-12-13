@@ -33,7 +33,47 @@ public static class MukWorld
         var ero = Erosion(out var eroLight);
         var back = Wall("BackWall", new Vector3(0, 2, 60), new Vector3(16, 6, 1));
 
-        // ---------- 캐릭터 ----------
+        // ---------- 캐릭터 (v0.8b: 오픈월드와 같이 쓰도록 함수로) ----------
+        var rig = MakeCharacters();
+        var pl = rig.pl; var playerGo = rig.playerGo; var dogT = rig.dogT; var oni = rig.oni; var fol = rig.muk; var trueGo = rig.trueMuk.gameObject;
+        playerGo.transform.position = new Vector3(3, 0, 12);
+
+        var granny = Granny(new Vector3(1.4f, 0.1f, 8.6f));
+        Blob(granny, 0.45f);
+
+        // ---------- 카메라 ----------
+        var camGo = MakeCamera(playerGo.transform, 220f, true);
+        PostVolume();
+
+        // ---------- 시스템 ----------
+        var sys = new GameObject("Systems");
+        sys.AddComponent<FX>(); sys.AddComponent<Sfx>();
+        var game = sys.AddComponent<Game>();
+        sys.AddComponent<GameUI>(); sys.AddComponent<AutoPlay>();
+        game.player = pl; game.dogTemplate = dogT; game.oni = oni; game.muk = fol; game.trueMuk = trueGo.transform;
+        game.erosion = ero; game.erosionLight = eroLight; game.shrineLight = shrineLight; game.moon = moon;
+        game.storeDoorBlock = doorBlock; game.backWall = back.transform; game.granny = granny; game.tv = tv;
+        // v0.7j: 개척청 드론 — 실행 중 상자로 만들던 것(재질이 깨져 분홍으로 나왔음)을 Blender 모델로. 엔딩 전까지 숨겨 둠
+        var droneGo = Prop("kr_drone", new Vector3(0, -60f, -70f), 0.42f, 0f, null, false);   // 높이 0.42m → 폭 약 1.9m
+        if (droneGo) { droneGo.SetActive(false); game.droneModel = droneGo; MukSetup.L("drone parts " + string.Join(",", droneGo.GetComponentsInChildren<Transform>(true).Select(t => t.name).Where(n => n.StartsWith("Prop_")))); }
+        game.titleTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/UI/title.png");
+        game.memoryTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/UI/memory.png");
+        game.introTex = Enumerable.Range(1, 6).Select(k => AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/UI/intro_{k}.png")).ToArray();
+        MukSetup.L("intro tex " + string.Join(",", game.introTex.Select(t => t ? $"{t.width}x{t.height}" : "none")));
+        game.possessTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/UI/possess.png");
+        MukSetup.L($"ui tex title={game.titleTex != null} memory={game.memoryTex != null} possess={game.possessTex != null}");
+
+        Directory.CreateDirectory("Assets/Scenes");
+        EditorSceneManager.SaveScene(scene, "Assets/Scenes/Prologue.unity");
+        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene("Assets/Scenes/Prologue.unity", true) };
+        AssetDatabase.SaveAssets();
+        MukSetup.L("scene saved Prologue");
+    }
+
+    // ================= 캐릭터·카메라 (프롤로그·오픈월드 공용, v0.8b) =================
+    public class Rig { public Player pl; public GameObject playerGo, dogT; public Oni oni; public Follower muk; public Transform trueMuk; }
+    public static Rig MakeCharacters()
+    {
         // v0.7: 주인공·빙의체의 걷기/뛰기/구르기/피격/쓰러짐은 Quaternius 범용 애니메이션(CC0)을 휴머노이드로 옮겨 쓴다
         //       (없으면 예전 Tripo/Mixamo 클립). 빙의체의 공격(A1~A3)·포효는 기존 클립 유지.
         System.Func<string, AnimationClip, AnimationClip> U = (n, fb) => MukSetup.Ual(n) ?? fb;
@@ -51,7 +91,6 @@ public static class MukWorld
         var mukCtrl = MukSetup.SingleClip("MukSmall", MukSetup.Find("MukSmall", "walk"));
 
         var playerGo = new GameObject("Player"); playerGo.layer = 2;
-        playerGo.transform.position = new Vector3(3, 0, 12);
         var cc = playerGo.AddComponent<CharacterController>();
         cc.height = 1.75f; cc.center = new Vector3(0, 0.9f, 0); cc.radius = 0.3f; cc.stepOffset = 0.35f;
         var hero = System.IO.File.Exists("Assets/Characters/HeroFull/HeroFull.fbx") ? MukSetup.Spawn("HeroFull", playerGo.transform, 1.72f, heroCtrl)
@@ -103,42 +142,19 @@ public static class MukWorld
         foreach (var r in tm.GetComponentsInChildren<Renderer>()) r.sharedMaterials = Enumerable.Repeat(trueMat, r.sharedMaterials.Length).ToArray();
         trueGo.SetActive(false);
 
-        var granny = Granny(new Vector3(1.4f, 0.1f, 8.6f));
-        Blob(granny, 0.45f);
+        return new Rig { pl = pl, playerGo = playerGo, dogT = dogT, oni = oni, muk = fol, trueMuk = trueGo.transform };
+    }
 
-        // ---------- 카메라 ----------
+    public static GameObject MakeCamera(Transform target, float far, bool rain)
+    {
         var camGo = new GameObject("Main Camera"); camGo.tag = "MainCamera";
-        var cam = camGo.AddComponent<Camera>(); cam.nearClipPlane = 0.1f; cam.farClipPlane = 220f; cam.fieldOfView = 55f;
+        var cam = camGo.AddComponent<Camera>(); cam.nearClipPlane = 0.1f; cam.farClipPlane = far; cam.fieldOfView = 55f;
         cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.05f, 0.04f, 0.09f);
         var cad = camGo.AddComponent<UniversalAdditionalCameraData>(); cad.renderPostProcessing = true; cad.antialiasing = AntialiasingMode.None;
         camGo.AddComponent<AudioListener>();
-        var rig = camGo.AddComponent<CamRig>(); rig.target = playerGo.transform;
-        camGo.AddComponent<Rain>();
-        PostVolume();
-
-        // ---------- 시스템 ----------
-        var sys = new GameObject("Systems");
-        sys.AddComponent<FX>(); sys.AddComponent<Sfx>();
-        var game = sys.AddComponent<Game>();
-        sys.AddComponent<GameUI>(); sys.AddComponent<AutoPlay>();
-        game.player = pl; game.dogTemplate = dogT; game.oni = oni; game.muk = fol; game.trueMuk = trueGo.transform;
-        game.erosion = ero; game.erosionLight = eroLight; game.shrineLight = shrineLight; game.moon = moon;
-        game.storeDoorBlock = doorBlock; game.backWall = back.transform; game.granny = granny; game.tv = tv;
-        // v0.7j: 개척청 드론 — 실행 중 상자로 만들던 것(재질이 깨져 분홍으로 나왔음)을 Blender 모델로. 엔딩 전까지 숨겨 둠
-        var droneGo = Prop("kr_drone", new Vector3(0, -60f, -70f), 0.42f, 0f, null, false);   // 높이 0.42m → 폭 약 1.9m
-        if (droneGo) { droneGo.SetActive(false); game.droneModel = droneGo; MukSetup.L("drone parts " + string.Join(",", droneGo.GetComponentsInChildren<Transform>(true).Select(t => t.name).Where(n => n.StartsWith("Prop_")))); }
-        game.titleTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/UI/title.png");
-        game.memoryTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/UI/memory.png");
-        game.introTex = Enumerable.Range(1, 6).Select(k => AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/UI/intro_{k}.png")).ToArray();
-        MukSetup.L("intro tex " + string.Join(",", game.introTex.Select(t => t ? $"{t.width}x{t.height}" : "none")));
-        game.possessTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/UI/possess.png");
-        MukSetup.L($"ui tex title={game.titleTex != null} memory={game.memoryTex != null} possess={game.possessTex != null}");
-
-        Directory.CreateDirectory("Assets/Scenes");
-        EditorSceneManager.SaveScene(scene, "Assets/Scenes/Prologue.unity");
-        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene("Assets/Scenes/Prologue.unity", true) };
-        AssetDatabase.SaveAssets();
-        MukSetup.L("scene saved Prologue");
+        var rig = camGo.AddComponent<CamRig>(); rig.target = target;
+        if (rain) camGo.AddComponent<Rain>();
+        return camGo;
     }
 
     // ================= 머티리얼 =================
