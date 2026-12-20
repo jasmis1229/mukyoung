@@ -198,7 +198,7 @@ public class StoryBot : MonoBehaviour
         busy = false;
     }
 
-    float atkT, dodgeT, fightShotT; int kills0 = -1;
+    float atkT, dodgeT, fightShotT, bossLogT; bool drumLogged; int kills0 = -1;
     bool FightTick(WorldDirector w, Player p, float dt)
     {
         var pos = p.transform.position; atkT -= dt; dodgeT -= dt; fightShotT -= dt;
@@ -222,8 +222,27 @@ public class StoryBot : MonoBehaviour
                 break;
             }
         }
+        // v0.9d 불가사리: 쇠를 먹는 중이면 그 곁 기름통부터 터뜨림(녹은 동안은 정면도 그냥 침)
+        var bul = f as Bulgasari;
+        if (bul && bul.Eating && !bul.Melted)
+        {
+            OilDrum dr = null; float dd = 1e9f;
+            foreach (var o in OilDrum.Drums) { if (o.dead) continue; float db = Flat(o.Pos - bul.Pos).magnitude; if (db < 7.5f + bul.radius && Flat(o.Pos - pos).magnitude < dd) { dd = Flat(o.Pos - pos).magnitude; dr = o; } }
+            if (dr) { f = dr; if (!drumLogged) { drumLogged = true; Log($"SB_BOSS drum target at {dr.Pos.ToString("F0")}"); } }
+        }
+        if (bul && bossLogT <= 0) { bossLogT = 5f; Log($"SB_BOSS hp={bul.hp:F0}/{bul.max:F0} st={bul.State} me={p.hp:F0} poss={p.Possessed}"); }
+        bossLogT -= dt;
         float dist = Flat(f.Pos - pos).magnitude - f.radius;
         Vector3 goal = f.Pos;
+        if (bul && f == bul && !bul.Melted)
+        {
+            // 앞 갑주: 옆·뒤로 돌아 들어감(몸이 크니 게딱지보다 멀리)
+            var toMe = Flat(pos - f.Pos).normalized;
+            if (Vector3.Dot(toMe, f.transform.forward) > -0.1f) goal = f.Pos - f.transform.forward * (f.radius + 2.2f) + Vector3.Cross(Vector3.up, f.transform.forward) * Mathf.Sign(Vector3.Dot(toMe, Vector3.Cross(Vector3.up, f.transform.forward)) + 0.01f) * 3.5f;
+            // 목표점은 싸움터 안으로(보스가 바다를 등지면 등 뒤가 바다 — 첫 전체 검사에서 빠졌음)
+            goal.x = Mathf.Clamp(goal.x, bul.arenaC.x - bul.arenaHalf.x, bul.arenaC.x + bul.arenaHalf.x);
+            goal.z = Mathf.Clamp(goal.z, bul.arenaC.z - bul.arenaHalf.y - 2f, bul.arenaC.z + bul.arenaHalf.y + 6f);
+        }
         if (f is Crab)
         {
             // 게딱지: 정면이면 뒤로 돌아 들어감
@@ -241,6 +260,7 @@ public class StoryBot : MonoBehaviour
         float want = Mathf.Atan2(f.Pos.x - pos.x, f.Pos.z - pos.z) * Mathf.Rad2Deg;
         GameInput.oLook = new Vector2(Mathf.Clamp(Mathf.DeltaAngle(cam.yaw, want) * 0.5f, -20, 20), 0);
         bool behindCrab = !(f is Crab) || Vector3.Dot(Flat(pos - f.Pos).normalized, f.transform.forward) < 0.3f;
+        if (bul && f == bul && !bul.Melted && Vector3.Dot(Flat(pos - f.Pos).normalized, f.transform.forward) > 0.35f && dist > 0.8f) behindCrab = false;   // 정면이면 돌아가는 중엔 치지 않음(바로 붙어 있으면 침)
         if (dist < 2.4f && atkT <= 0 && behindCrab) { GameInput.oAttack = true; atkT = 0.18f; }
         int near = 0; foreach (var o in Foe.All) if (!o.dead && o.aggro && Flat(o.Pos - pos).magnitude < 4.5f + o.radius) near++;
         if (p.Possessed)

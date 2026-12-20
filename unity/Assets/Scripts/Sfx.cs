@@ -8,6 +8,7 @@ using UnityEngine;
 public class Sfx : MonoBehaviour
 {
     public static Sfx I;
+    public static string MusicOverride;
     const int SR = 44100;
     readonly Dictionary<string, List<AudioClip>> clips = new Dictionary<string, List<AudioClip>>();
     readonly Dictionary<string, int> lastPick = new Dictionary<string, int>();
@@ -70,7 +71,7 @@ public class Sfx : MonoBehaviour
     {
         float dt = Time.unscaledDeltaTime;
         var g = Game.I;
-        var (want, baseVol) = g ? MusicFor(g.phase) : ("bgm_calm", 0.5f);
+        var (want, baseVol) = MusicOverride != null ? (MusicOverride, 0.65f) : g ? MusicFor(g.phase) : ("bgm_calm", 0.5f);   // v0.9d: 오픈월드 보스전은 WorldDirector가 지정
         if (want != musName)
         {
             musName = want;

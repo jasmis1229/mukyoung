@@ -7,7 +7,7 @@ public class Npc : MonoBehaviour
     public string id, displayName;
     public float lookRange = 7f;
     public bool down { get; private set; }
-    Animator anim; float baseYaw, waveT; Vector3 moveTo; bool moving; float speed;
+    Animator anim; float baseYaw, waveT, diagT = -1; Vector3 moveTo; bool moving; float speed;
 
     void Awake() { anim = GetComponentInChildren<Animator>(); baseYaw = transform.eulerAngles.y; }
 
@@ -22,7 +22,7 @@ public class Npc : MonoBehaviour
     {
         down = on;
         if (!anim) return;
-        if (on && Has("Down")) { anim.CrossFadeInFixedTime("Down", 0.15f); }
+        if (on && Has("Down")) { anim.CrossFadeInFixedTime("Down", 0.15f); diagT = 3f; }
         else if (!on && Has("Loco")) anim.CrossFadeInFixedTime("Loco", 0.2f);
     }
     public void WalkTo(Vector3 p, float spd) { moveTo = p; moving = true; speed = spd; }
@@ -31,6 +31,7 @@ public class Npc : MonoBehaviour
 
     void Update()
     {
+        if (diagT > 0) { diagT -= Time.deltaTime; if (diagT <= 0) { var r = GetComponentInChildren<SkinnedMeshRenderer>(); Debug.Log($"NPC_DIAG {id} root={transform.position.ToString("F1")} body={(anim ? anim.bodyPosition.ToString("F1") : "-")} rend={(r ? r.bounds.center.ToString("F1") + " vis=" + r.isVisible + " en=" + r.enabled : "none")} active={gameObject.activeInHierarchy}"); } }
         if (down) return;
         float dt = Time.deltaTime, sp = 0;
         if (moving)

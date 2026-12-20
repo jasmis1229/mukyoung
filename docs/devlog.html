@@ -189,8 +189,24 @@
 <p><b>결과</b> — 의뢰 봇 처음부터 본체 직전까지 8분 47초, 쓰러짐 0(상점: 소재 8개 +113원 → 회복약 1개 → 체력 40%→90%). 프롤로그 봇 1분 58초, 맵 순회 쓰러짐 0.</p>
 </div>
 
-<h2><span class="k">NEXT</span>다음에 할 것</h2>
-<ul class="clean"><li>v0.9d: 본체 불가사리 — 쇠를 먹고 자라는 괴물, 기름통 불로 갑주를 녹이는 2페이즈</li><li>v0.9e: 프롤로그→1부 연결 그림, 1부 끝 화면</li><li>맵: 높은 산 바위 변화·폭포 같은 랜드마크, 낮밤</li><li>머리카락·갈기 흔들림(스프링 본)</li></ul>
+<div class="ver"><div class="date">12/20 밤</div><h3>v0.9d — 1부 본체 불가사리(不可殺)</h3>
+<div class="grid g3"><figure class=""><img loading="lazy" src="img/v09d_boss.jpg" alt="불가사리"><figcaption>부두의 불가사리 — 곰 몸·코끼리 코·녹슨 컨테이너 갑주</figcaption></figure><figure class=""><img loading="lazy" src="img/v09d_eat.jpg" alt="쇠 먹기"><figcaption>2페이즈: 컨테이너를 먹으며 회복하고 커짐</figcaption></figure><figure class=""><img loading="lazy" src="img/v09d_crane.jpg" alt="크레인 아래"><figcaption>부두에 쓰러진 하린 — 이제 아무도 못 본다</figcaption></figure></div>
+<p>한국 설화의 불가사리를 1부 본체로. 쇠를 먹고 자라 칼로는 못 죽이고, 불(화극금)에 약하다는 이야기를 그대로 규칙으로 옮김. 모델은 Tripo(이미지 → 3D → 4족 리깅 + 걷기), 나머지 자세는 코드로 몸을 기울이고 밀고 비틀어서 만듦.</p>
+<table><tr><th>규칙</th><th>내용</th></tr>
+<tr><td>갑주</td><td>앞에서 치면 30%, 등 뒤 130% — 등 뒤에 오래 붙으면 꼬리로 쳐냄</td></tr>
+<tr><td>공격</td><td>코 휘두르기 · 뒷발 내려찍기 · 돌진(뒤에 숨 고르기 틈) · 바늘털 · 꼬리치기</td></tr>
+<tr><td>2페이즈</td><td>체력 60% 아래 → 부두 컨테이너를 먹어 회복·몸이 커짐. <b>기름통</b>을 터뜨려 불이 닿으면 갑주가 6초 녹고 먹기가 끊김</td></tr>
+<tr><td>끝</td><td>쓰러뜨려도 죽지 않고 녹물로 흩어짐 — "죽인 게 아니다. 잠재웠을 뿐이야."</td></tr></table>
+<table><tr><th>보고 고친 것</th><th>원인 → 한 일</th></tr>
+<tr><td>보스가 55초 만에 끝남</td><td>체력·녹았을 때 배율이 큼, 등 뒤가 안전지대 → 체력 1400, 녹음 150%·6초, 꼬리치기 추가</td></tr>
+<tr><td>봇이 보스 등 뒤(바다)로 돌다 빠짐</td><td>보스가 바다를 등지고 섬 → 바다 쪽 보이지 않는 벽, 싸움터를 부두 안쪽으로</td></tr>
+<tr><td>기름통을 한 번도 못 씀</td><td>통이 먹이 컨테이너에서 10m 넘게 떨어짐 → 컨테이너 곁으로 옮김</td></tr>
+<tr><td>크레인 장면에 하린이 없음 / 보스 판정 반경이 작음</td><td>주석이 같은 줄 뒤 코드를 먹음(세 번째) → 빌드 전 자동 검사 <code>check_comments.ps1</code></td></tr></table>
+<p><b>결과</b> — 처음부터 1부 끝까지 의뢰 봇 11분 24초, 쓰러짐 0(보스전 약 2분 40초, 먹기 2번·녹음 2번). 프롤로그 봇 1분 55초, 맵 순회 19지점 쓰러짐 0.</p>
 </div>
-<footer>묵영(墨影) 개발 기록 · 만들어 보고 있는 중인 개인 프로젝트예요 · 최종 갱신 <!--UPDATED-->2026-12-14 · <a href="https://github.com/jasmis1229/mukyoung">저장소</a></footer>
+
+<h2><span class="k">NEXT</span>다음에 할 것</h2>
+<ul class="clean"><li>v0.9e: 기억 조각 장면, 프롤로그→1부 연결 그림, 1부 끝 화면</li><li>카메라가 벽·컨테이너에 붙으면 안으로 파고드는 문제</li><li>맵: 높은 산 바위 변화·폭포 같은 랜드마크, 낮밤</li><li>머리카락·갈기 흔들림(스프링 본)</li></ul>
+</div>
+<footer>묵영(墨影) 개발 기록 · 만들어 보고 있는 중인 개인 프로젝트예요 · 최종 갱신 <!--UPDATED-->2026-12-20 · <a href="https://github.com/jasmis1229/mukyoung">저장소</a></footer>
 </body></html>

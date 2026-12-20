@@ -39,6 +39,7 @@ public static class MukSetup
         foreach (var n in new[] { "UAL1", "UAL2" }) if (File.Exists($"{Root}/{n}/{n}.fbx")) SetupModel(n, true);
         if (File.Exists($"{Root}/PossBeam/PossBeam.fbx")) SetupModel("PossBeam", true);   // v0.7f 묵영파 발사 동작(Blender에서 직접 만든 것, 애니메이션 전용)   // Quaternius 범용 애니메이션(CC0)
         foreach (var n in new[] { "Wolf", "MukSmall" }) SetupModel(n, false);
+        if (File.Exists($"{Root}/Bulgasari/Bulgasari.fbx")) SetupModel("Bulgasari", false);   // v0.9d 본체(Tripo 4족)
         MukWorld.Build();
         MukRegion.Build();   // v0.8b: 오픈월드 '동래 해안' 그레이박스(뿌리 씬 + 칸 36개)
     }
@@ -173,6 +174,7 @@ public static class MukSetup
         if (n == "PossBody" || n == "PossFull")   // 어두운 갑주가 밤 골목에 묻혀서: 밝기 올리고 청록 림(아트 바이블: 먹 검정 + 청록 빛)
             return Toon($"{dir}/{n}_Mat.mat", bc, new Color(1.45f, 1.45f, 1.5f), new Color(0.72f, 0.72f, 0.82f), 2.2f, new Color(0.02f, 0.06f, 0.06f), new Color(0.3f, 1f, 0.9f, 0.7f));
         if (n == "Wolf") return Toon($"{dir}/{n}_Mat.mat", bc, new Color(1.2f, 1.15f, 1.15f), null, 1.8f, null, new Color(1f, 0.35f, 0.35f, 0.35f));
+        if (n == "Bulgasari") return Toon($"{dir}/{n}_Mat.mat", bc, new Color(1.15f, 1.05f, 1.0f), new Color(0.66f, 0.55f, 0.52f), 2.4f, null, new Color(1f, 0.45f, 0.25f, 0.35f));   // v0.9d: 털이 그늘에서 회녹색으로 보여 따뜻한 그늘·주황 림
         if (n == "Oni") return Toon($"{dir}/{n}_Mat.mat", bc, new Color(1.15f, 1.1f, 1.1f), null, 2.4f, null, new Color(1f, 0.3f, 0.3f, 0.4f));
         // v0.7b: 외곽선 2.2px → 1.5px (굵은 검은 테두리가 캐릭터를 배경에서 '오려 붙인' 듯 떠 보이게 했음)
         return Toon($"{dir}/{n}_Mat.mat", bc, Color.white, null, n == "MukSmall" ? 1.6f : 1.5f);

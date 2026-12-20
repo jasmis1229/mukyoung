@@ -25,6 +25,8 @@ public class WorldDirector : Director
     public Npc NpcOf(string id) { if (npcs != null) foreach (var n in npcs) if (n && n.id == id) return n; return null; }
     public static readonly (string name, int price)[] SellPrice = { ("재들개의 가죽", 12), ("재들개의 뼈", 8), ("게딱지 껍질", 20), ("도깨비불 재", 15) };
     public const int PotionPrice = 40;
+    // v0.9d 본체 불가사리(부두)와 기름통
+    public Bulgasari boss; public OilDrum[] drums;
 
     public bool Ready { get; private set; }
     public bool[] gateFound;
@@ -61,6 +63,7 @@ public class WorldDirector : Director
         packs = new Pack[packNames?.Length ?? 0]; for (int i = 0; i < packs.Length; i++) packs[i] = new Pack();
         if (args.Contains("-newworld")) WorldSave.Delete();
         if (!tour) story = StoryData.Load(storyName);
+        if (boss) { boss.onDown = () => { lastCleared = "boss"; }; boss.gameObject.SetActive(false); }
 
         // 세이브 불러오기
         var sv = noSave ? null : WorldSave.Read();
@@ -74,6 +77,15 @@ public class WorldDirector : Director
             lootN = sv.lootN; playTime = sv.playTime; money = sv.money; potions = sv.potions;
             loaded = true;
             Debug.Log($"SAVE_LOADED step={step} pos={pos.ToString("F0")} gates={string.Join(",", gateFound)}");
+        }
+        // 개발용: -startstep N → 새 게임을 N단계부터(그 목표에서 가장 가까운 이음문 앞). 보스 같은 뒷부분을 빨리 시험할 때만. 최종 확인은 처음부터 돌림
+        int si = System.Array.IndexOf(args, "-startstep");
+        if (si >= 0 && si + 1 < args.Length && story != null && int.TryParse(args[si + 1], out var sn) && sv == null)
+        {
+            step = Mathf.Clamp(sn, 0, story.steps.Length - 1); for (int i = 0; i < gateFound.Length; i++) gateFound[i] = true;
+            var st0 = story.steps[step]; var tg = new Vector3(st0.x, 0, st0.z); float bd = 1e9f;
+            for (int i = 0; i < gatePoints.Length; i++) { float dd = Flat(gatePoints[i] - tg).magnitude; if (dd < bd) { bd = dd; pos = gatePoints[i] + Vector3.back * 5f; } }
+            loaded = false; Debug.Log($"DEV_STARTSTEP {step} pos={pos.ToString("F0")}");
         }
         player.SetPossessed(tour, false); player.ResetState();   // 1부: 평소엔 주인공 모습(묵영은 옷 속에 숨음), 순회 봇만 빙의체
         player.Teleport(pos, yaw); CamRig.I.SnapBehind(yaw);
@@ -151,6 +163,7 @@ public class WorldDirector : Director
                 }
 
         UpdatePacks(dt, p);
+        if (Sfx.MusicOverride != null && boss && !boss.Engaged && !boss.dead) Sfx.MusicOverride = null;
         UpdatePossession(dt, p);
 
         // 깊은 물: 마지막 안전한 곳으로(헤엄은 아직 없음)
@@ -180,6 +193,8 @@ public class WorldDirector : Director
         var s = Cur;
         if (packs != null && s.type == "clear") { int pi = PackIndex(s.pack); if (pi >= 0) packs[pi].respawnT = 0; }   // 이 단계의 의뢰 무리는 새로
         PlaceHarin(resume);
+        if (boss) { if (s.type == "boss") boss.ResetBoss(); else if (!boss.dead) boss.gameObject.SetActive(false); }
+        Sfx.MusicOverride = null;
         Objective(s.obj ?? "");
         Debug.Log($"STORY_STEP {step} {s.id} {s.type}{(resume ? " (resume)" : "")}");
         if (!string.IsNullOrEmpty(s.toast) && !resume) Toast(s.toast, s.toastSub ?? "", 3.5f);
@@ -233,6 +248,14 @@ public class WorldDirector : Director
                 break;
             case "clear":
                 if (lastCleared == s.pack) { lastCleared = null; Complete(); }
+                break;
+            case "boss":
+                if (boss && !boss.Engaged && !boss.dead && Flat(p - boss.arenaC).magnitude < 30f)
+                {
+                    boss.Begin(); Sfx.MusicOverride = "bgm_boss";
+                    Toast("불가사리 · 不可殺", "쇠를 먹고 자라는, 죽일 수 없는 짐승", 3.5f);
+                }
+                if (lastCleared == "boss") { lastCleared = null; After(3.5f, () => { Sfx.MusicOverride = null; Complete(); }); stepBusy = true; }
                 break;
         }
         return false;

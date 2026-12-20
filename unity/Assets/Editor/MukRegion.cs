@@ -252,6 +252,7 @@ public static class MukRegion
         var wispT = new GameObject("WispTemplate"); wispT.layer = 2; wispT.AddComponent<Wisp>(); wispT.SetActive(false);
         wd.crabTemplate = crabT; wd.wispTemplate = wispT;
         Npcs(wd);   // v0.9c 하린·접수원·상인
+        BossArena(wd);   // v0.9d 부두 불가사리·기름통
         wd.packNames = Packs.Select(k => k.name).ToArray(); wd.packKind = Packs.Select(k => k.kind).ToArray(); wd.packCount = Packs.Select(k => k.n).ToArray();
         wd.packStory = Packs.Select(k => k.name.StartsWith("st_")).ToArray();
         wd.packPos = Packs.Select(k => { var f = FreeSpot(k.p, 7f); return new Vector3(f.x, H(f.x, f.y), f.y); }).ToArray();   // 물체(창고·컨테이너) 위에 생기지 않게 빈자리로
@@ -290,10 +291,59 @@ public static class MukRegion
         var hp = BaseC + new Vector2(7.5f, 16.5f);   // 의뢰판 왼쪽(오른쪽은 강 주임) — 의뢰판 대화 때 화면 안에
         Make("harin", "하린", "Harin", 1.66f, harinC, hp, 170f);
         wd.harinBasePos = new Vector3(hp.x, H(hp.x, hp.y), hp.y); wd.harinBaseYaw = 170f;
-        var dp = new Vector2(-236, -418); wd.harinDownPos = new Vector3(dp.x, H(dp.x, dp.y), dp.y); wd.harinDownYaw = 30f;
+        // v0.9d: 창고 사이 길로 내려오면 바로 앞에 보이게(첫 판 -405는 카메라 뒤)
+        var dp = new Vector2(-236, -417);
+        wd.harinDownPos = new Vector3(dp.x, H(dp.x, dp.y), dp.y); wd.harinDownYaw = 200f;
         Make("clerk", "접수원 강 주임", "Clerk", 1.72f, MukSetup.MakeController("Clerk", "Loco", talk ?? hIdle, walkU, null), BaseC + new Vector2(15.5f, 16.5f), 190f);
         Make("merchant", "상인 박 씨", "Merchant", 1.70f, MukSetup.MakeController("Merchant", "Loco", MukSetup.Ual("Idle_FoldArms_Loop") ?? talk, walkU, null), BaseC + new Vector2(-43.5f, 14.5f), 180f);
         wd.npcs = list.ToArray();
+    }
+
+    // ---------------- v0.9d 불가사리 싸움터 ----------------
+    // 부산항 창고 줄(z -401) 앞 부두. 플레이어는 창고 사이 길(x -240)로 들어와 쓰러진 하린을 보고, 남쪽 바다 쪽에서 불가사리가 몸을 돌림.
+    // 먹이 = 컨테이너 두 더미(쇠), 기름통 6개(터뜨리면 갑주가 녹음).
+    static void BossArena(WorldDirector wd)
+    {
+        var c = new Vector2(-240, -420);
+        var arena = new GameObject("BossArena");
+        // 바다 쪽 보이지 않는 벽: 첫 전체 검사에서 봇이 보스 등 뒤(바다)로 돌다 부두 끝에서 떨어져 못 올라옴
+        { var wall = new GameObject("ArenaSeaWall"); wall.transform.SetParent(arena.transform, false);
+          wall.transform.position = new Vector3(c.x, H(c.x, -436f) + 1.5f, -437.5f);
+          var bc = wall.AddComponent<BoxCollider>(); bc.size = new Vector3(90f, 6f, 1f); }
+        var eats = new List<Vector3>();
+        string[] cn = { "kr_cont_red", "kr_cont_blue", "kr_cont_green" };
+        int ci = 0;
+        foreach (var e in new[] { new Vector2(-258, -406), new Vector2(-222, -406) })
+        {
+            float g0 = H(e.x, e.y);
+            for (int s2 = 0; s2 < 2; s2++) { var cg = MukWorld.Prop(cn[ci++ % 3], new Vector3(e.x, g0 + s2 * 2.6f, e.y), 2.6f, 0f, arena.transform, true); if (cg) cg.name = "EatContainer"; }
+            eats.Add(new Vector3(e.x, g0, e.y - 4f));
+        }
+        // 기름통: 먹이 컨테이너마다 곁에 2개(먹는 보스에게 7.5m+몸 반경 안), 가운데 2개. 첫 배치는 컨테이너에서 10m 넘게 떨어져 전체 검사에서 한 번도 못 씀
+        var drums = new List<OilDrum>();
+        foreach (var dpos in new[] { new Vector2(-250, -413), new Vector2(-266, -414), new Vector2(-230, -413), new Vector2(-214, -414), new Vector2(-247, -425), new Vector2(-233, -425) })
+        {
+            var root = new GameObject("OilDrum"); root.transform.SetParent(arena.transform, false);
+            root.transform.position = new Vector3(dpos.x, H(dpos.x, dpos.y), dpos.y);
+            var m = MukWorld.Prop("kr_drum", root.transform.position, 0.95f, (dpos.x * 7 + dpos.y) % 360, root.transform, true);
+            if (!m) MukSetup.L("REGION kr_drum.glb 없음");
+            drums.Add(root.AddComponent<OilDrum>());
+        }
+        // 본체: 뿌리(Bulgasari) → Pose(코드 자세) → 모델
+        if (!File.Exists($"{MukSetup.Root}/Bulgasari/Bulgasari.fbx")) { MukSetup.L("REGION boss 모델 없음(Bulgasari)"); wd.drums = drums.ToArray(); return; }
+        var br = new GameObject("Boss_Bulgasari"); br.layer = 2;
+        var bp = new Vector2(-240, -428);
+        br.transform.SetPositionAndRotation(new Vector3(bp.x, H(bp.x, bp.y), bp.y), Quaternion.Euler(0, 0, 0));
+        var pose = new GameObject("Pose"); pose.transform.SetParent(br.transform, false); pose.layer = 2;
+        var walk = MukSetup.Find("Bulgasari", "walk") ?? MukSetup.Find("Bulgasari", "");
+        var ctrl = MukSetup.MakeController("Bulgasari", "Loco", null, walk, null);
+        MukSetup.Spawn("Bulgasari", pose.transform, 4.2f, ctrl);   // 키 4.2m → 몸길이 약 7m
+        var bul = br.AddComponent<Bulgasari>();
+        bul.arenaC = new Vector3(c.x, H(c.x, c.y), c.y); bul.arenaHalf = new Vector2(24, 12); bul.eatSpots = eats.ToArray();
+        // 싸움터 z -432~-408: 바다 끝(-437)에서 몸길이 절반만큼 안쪽
+        foreach (var dr in drums) dr.boss = bul;
+        wd.boss = bul; wd.drums = drums.ToArray();
+        MukSetup.L($"REGION boss at {br.transform.position} walk={(walk ? walk.name : "none")} drums={drums.Count} eats={eats.Count}");
     }
 
     // ---------------- 재질 ----------------
