@@ -567,10 +567,16 @@ public static class MukWorld
         if (!pf) return null;
         var go = (GameObject)PrefabUtility.InstantiatePrefab(pf); go.name = name; go.transform.SetParent(parent, false);
         int mi = 0;
-        foreach (var mf in go.GetComponentsInChildren<MeshFilter>()) mf.sharedMesh = CompactMesh(mf.sharedMesh, $"{Env}/Korean/Mesh/{name}_{mi++}.asset");
         bool kit = name.StartsWith("kr_sg") || name.StartsWith("kr_st") || name.StartsWith("kr_tower");   // v0.10b~d: 상가·거리·폐허 키트는 아틀라스 한 장·재질 하나를 같이 씀
+        // v0.11: 상가 키트는 노멀맵(PBR)에 탄젠트가 필요 → 탄젠트를 버리는 CompactMesh를 건너뜀. 재질은 glTF 재질 이름대로 바꿔 낌
+        bool pbrKit = kit;   // v0.11: 상가·거리·폐허 키트 전부 탄젠트를 넣어 내보냄(build_*_v11.py)
+        if (!pbrKit) foreach (var mf in go.GetComponentsInChildren<MeshFilter>()) mf.sharedMesh = CompactMesh(mf.sharedMesh, $"{Env}/Korean/Mesh/{name}_{mi++}.asset");
+        if (kit)
+        {
+            foreach (var r in go.GetComponentsInChildren<Renderer>()) { r.sharedMaterials = r.sharedMaterials.Select(sm => KitMat(sm ? sm.name : "")).ToArray(); r.shadowCastingMode = ShadowCastingMode.On; }
+        }
         string mk = kit ? "kr_sg" : name;
-        Material m = kit ? SgMat() : null;
+        Material m = null;
         if (!kit && !propMats.TryGetValue(mk, out m))
         {
             Texture bc = null; var src = go.GetComponentInChildren<Renderer>().sharedMaterial;
@@ -579,7 +585,7 @@ public static class MukWorld
             m = MukSetup.Toon($"Assets/Materials/Prop_{name}.mat", bc, new Color(0.92f, 0.9f, 0.92f), new Color(0.55f, 0.55f, 0.68f), 1.4f);
             propMats[name] = m;
         }
-        foreach (var r in go.GetComponentsInChildren<Renderer>()) { r.sharedMaterials = Enumerable.Repeat(m, r.sharedMaterials.Length).ToArray(); r.shadowCastingMode = ShadowCastingMode.On; }
+        if (!kit) foreach (var r in go.GetComponentsInChildren<Renderer>()) { r.sharedMaterials = Enumerable.Repeat(m, r.sharedMaterials.Length).ToArray(); r.shadowCastingMode = ShadowCastingMode.On; }
         go.transform.localRotation = Quaternion.Euler(0, yaw + PROP_YAW, 0);
         var b = MukSetup.Bounds(go); go.transform.localScale *= height / Mathf.Max(b.size.y, 1e-3f);
         b = MukSetup.Bounds(go);
@@ -648,12 +654,130 @@ public static class MukWorld
 
     // GLB에 들어 있는 기본색 텍스처를 PNG 파일로 한 번 꺼내 두고(그 뒤로는 재사용), 일반 텍스처처럼 압축해서 쓴다.
     // glTFast가 만든 텍스처는 압축 없는 RGBA라 소품 하나가 20MB였음(웹 빌드 데이터 210MB의 대부분).
-    public static Material SgMat()
+    // v0.11: 배경은 URP Lit(PBR) — 원신처럼 캐릭터만 툰, 배경은 실사 재질 + 색 보정. v0.10 툰 아틀라스는 '2천원짜리 게임 맵' 같다는 피드백
+    public static Material SgMat() => LitAtlas("kr_sg", 0.22f);
+    public static Material GlassMat() => LitAtlas("kr_sg_glass", 0.9f);
+    static Material LitAtlas(string key, float smooth)
     {
-        if (propMats.TryGetValue("kr_sg", out var m) && m) return m;
+        if (propMats.TryGetValue(key, out var m) && m) return m;
         var at = AtlasTex($"{Env}/Korean/Tex/sg_atlas.png");
-        m = MukSetup.Toon("Assets/Materials/Prop_kr_sg.mat", at, new Color(0.95f, 0.93f, 0.93f), new Color(0.58f, 0.57f, 0.7f), 1.4f);
-        propMats["kr_sg"] = m; return m;
+        m = LitMat($"Assets/Materials/Pbr/{key}.mat", at, null, null, Color.white, smooth);
+        propMats[key] = m; return m;
+    }
+    static Material LitMat(string path, Texture bc, Texture nrm, Texture ms, Color tint, float smooth, float metal = 0f)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        var sh = Shader.Find("Universal Render Pipeline/Lit");
+        var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (!m) { m = new Material(sh); AssetDatabase.CreateAsset(m, path); }
+        m.shader = sh;
+        m.SetTexture("_BaseMap", bc); m.SetColor("_BaseColor", tint);
+        if (nrm) { m.SetTexture("_BumpMap", nrm); m.SetFloat("_BumpScale", 1f); m.EnableKeyword("_NORMALMAP"); } else m.DisableKeyword("_NORMALMAP");
+        if (ms) { m.SetTexture("_MetallicGlossMap", ms); m.EnableKeyword("_METALLICSPECGLOSSMAP"); } else m.DisableKeyword("_METALLICSPECGLOSSMAP");
+        m.SetFloat("_Smoothness", smooth); m.SetFloat("_Metallic", metal);
+        m.SetFloat("_EnvironmentReflections", 1f); m.SetFloat("_SpecularHighlights", 1f);
+        EditorUtility.SetDirty(m);
+        return m;
+    }
+    // (도로는 asphalt_02 — road_damaged는 흙빛이라 길이 갈색으로 보였음. 옥상 초록은 rough_concrete에 초록을 곱함 — concrete_floor_painted는 잔디처럼 보였음)
+    // Poly Haven(CC0) 2K 텍스처: Assets/Env/Pbr/<id>_Diffuse.jpg, _nor_gl.jpg, _Rough.jpg(→ 거칠기를 뒤집어 알파에 담은 _MS.png를 만듦)
+    // 키 → (텍스처, 색 곱하기, 매끄러움 배율). 키 이름 = Blender 재질 'pbr_<키>'(tools_opt/v10/build_sangga_v11.py)
+    public static readonly Dictionary<string, (string tex, Color tint, float smooth)> PbrDefs = new Dictionary<string, (string, Color, float)> {
+        { "wall_white", ("painted_plaster_wall", new Color(0.95f, 0.94f, 0.92f), 0.9f) }, { "wall_beige", ("beige_wall_001", new Color(1f, 0.97f, 0.92f), 0.9f) },
+        { "wall_pink", ("plastered_wall_02", new Color(1f, 0.8f, 0.78f), 0.9f) }, { "wall_sky", ("plastered_wall_02", new Color(0.76f, 0.87f, 1f), 0.9f) },
+        { "wall_mint", ("plastered_wall_02", new Color(0.78f, 0.95f, 0.86f), 0.9f) }, { "wall_grey", ("grey_plaster", Color.white, 0.9f) },
+        { "wall_brick", ("red_brick_03", Color.white, 0.8f) }, { "wall_yellow", ("painted_plaster_wall", new Color(1f, 0.9f, 0.66f), 0.9f) },
+        { "wall_tile", ("rectangular_facade_tiles", Color.white, 1.1f) }, { "wall_tile2", ("concrete_tile_facade", Color.white, 1.1f) },
+        { "wall_peel", ("peeling_painted_wall", Color.white, 0.9f) },
+        { "trim", ("concrete_wall_008", new Color(0.92f, 0.9f, 0.88f), 0.8f) }, { "roof", ("rough_concrete", Color.white, 0.7f) },
+        { "roof_green", ("rough_concrete", new Color(0.42f, 0.8f, 0.5f), 1.3f) }, { "shutter", ("painted_metal_shutter", Color.white, 1f) },
+        { "shutter_rust", ("rusted_shutter", Color.white, 1f) }, { "metal", ("metal_plate", new Color(0.45f, 0.45f, 0.47f), 1f) },
+        { "rust", ("rusty_metal_02", Color.white, 1f) },
+        { "road", ("asphalt_02", new Color(0.78f, 0.78f, 0.8f), 1f) }, { "asphalt", ("asphalt_02", Color.white, 1f) }, { "walk", ("interlocking_concrete_pavers", new Color(0.95f, 0.92f, 0.92f), 0.9f) },
+        { "curb", ("concrete_wall_008", new Color(0.85f, 0.84f, 0.82f), 0.8f) }, { "debris", ("cracked_concrete", Color.white, 0.8f) },
+        // 차·버스 유광 도장(금속판 결 + 색 + 매끄러움, PbrMat에서 금속성 0.35)
+        { "paint_red", ("metal_plate", new Color(0.62f, 0.1f, 0.08f), 1f) }, { "paint_white", ("metal_plate", new Color(0.9f, 0.9f, 0.88f), 1f) },
+        { "paint_silver", ("metal_plate", new Color(0.62f, 0.64f, 0.66f), 1f) }, { "paint_blue", ("metal_plate", new Color(0.12f, 0.24f, 0.5f), 1f) },
+    };
+    public static Material PbrMat(string key)
+    {
+        if (propMats.TryGetValue("pbr_" + key, out var m) && m) return m;
+        if (!PbrDefs.TryGetValue(key, out var d)) { MukSetup.L("PBR_MISSING " + key); return SgMat(); }
+        string b = $"{Env}/Pbr/{d.tex}";
+        var bc = PbrTex(b + "_Diffuse.jpg", false, true); var nr = PbrTex(b + "_nor_gl.jpg", true, false); var ms = SmoothTex(b);
+        m = LitMat($"Assets/Materials/Pbr/pbr_{key}.mat", bc, nr, ms, d.tint, d.smooth, key.StartsWith("paint_") ? 0.35f : 0f);
+        propMats["pbr_" + key] = m; return m;
+    }
+    // glTF 재질 이름(Blender 재질 이름) → 유니티 재질
+    public static Material KitMat(string glName)
+    {
+        string n = glName ?? ""; int sp = n.IndexOf(' '); if (sp > 0) n = n.Substring(0, sp);
+        if (n.StartsWith("pbr_")) return PbrMat(n.Substring(4));
+        if (n == "atlas_glass") return GlassMat();
+        if (n == "grime") return GrimeMat();
+        return SgMat();
+    }
+    // v0.11 빗물 얼룩: 반투명(알파 블렌드), 그림자 안 드리움(벽 바로 앞 판이라 네모 그림자가 생김)
+    public static Material GrimeMat()
+    {
+        if (propMats.TryGetValue("grime", out var m) && m) return m;
+        string tp = $"{Env}/Korean/Tex/grime.png";
+        var ti = (TextureImporter)AssetImporter.GetAtPath(tp);
+        if (ti && (ti.alphaSource != TextureImporterAlphaSource.FromInput || !ti.alphaIsTransparency)) { ti.alphaSource = TextureImporterAlphaSource.FromInput; ti.alphaIsTransparency = true; ti.SaveAndReimport(); }
+        m = LitMat("Assets/Materials/Pbr/grime.mat", AssetDatabase.LoadAssetAtPath<Texture2D>(tp), null, null, new Color(1f, 1f, 1f, 0.85f), 0.1f);
+        MakeTransparent(m); m.SetShaderPassEnabled("ShadowCaster", false);
+        propMats["grime"] = m; return m;
+    }
+    // v0.11 물웅덩이: 어둡고 아주 매끄러움 → 반사 프로브의 하늘·간판이 비침('코팅' 느낌)
+    public static Material PuddleMat()
+    {
+        if (propMats.TryGetValue("puddle", out var m) && m) return m;
+        string tp = $"{Env}/Korean/Tex/puddle.png";   // 가장자리가 부드럽고 들쭉날쭉한 알파(처음엔 단색이라 팔각형 구멍처럼 보였음)
+        var ti = (TextureImporter)AssetImporter.GetAtPath(tp);
+        if (ti && (ti.alphaSource != TextureImporterAlphaSource.FromInput || !ti.alphaIsTransparency || ti.wrapMode != TextureWrapMode.Clamp)) { ti.alphaSource = TextureImporterAlphaSource.FromInput; ti.alphaIsTransparency = true; ti.wrapMode = TextureWrapMode.Clamp; ti.SaveAndReimport(); }
+        m = LitMat("Assets/Materials/Pbr/puddle.mat", AssetDatabase.LoadAssetAtPath<Texture2D>(tp), null, null, new Color(0.06f, 0.06f, 0.07f, 0.85f), 0.97f);
+        MakeTransparent(m); m.SetShaderPassEnabled("ShadowCaster", false);
+        propMats["puddle"] = m; return m;
+    }
+    static void MakeTransparent(Material m)
+    {
+        m.SetFloat("_Surface", 1f); m.SetFloat("_Blend", 0f); m.SetFloat("_AlphaClip", 0f);
+        m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha); m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+        m.SetFloat("_SrcBlendAlpha", (float)BlendMode.One); m.SetFloat("_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
+        m.SetFloat("_ZWrite", 0f); m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT"); m.DisableKeyword("_ALPHATEST_ON");
+        m.SetOverrideTag("RenderType", "Transparent"); m.renderQueue = (int)RenderQueue.Transparent;
+        EditorUtility.SetDirty(m);
+    }
+    static Texture2D PbrTex(string p, bool normal, bool srgb)
+    {
+        var ti = (TextureImporter)AssetImporter.GetAtPath(p);
+        if (!ti) { MukSetup.L("PBR_TEX_MISSING " + p); return null; }
+        var want = normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
+        if (ti.textureType != want || ti.sRGBTexture != srgb || ti.maxTextureSize != 2048 || ti.anisoLevel != 8)
+        {
+            ti.textureType = want; ti.sRGBTexture = srgb; ti.maxTextureSize = 2048; ti.anisoLevel = 8; ti.mipmapEnabled = true;
+            ti.textureCompression = TextureImporterCompression.CompressedHQ; ti.SaveAndReimport();
+        }
+        return AssetDatabase.LoadAssetAtPath<Texture2D>(p);
+    }
+    // URP Lit은 매끄러움을 _MetallicGlossMap 알파에서 읽음 → 거칠기(Rough)를 뒤집어 1024 PNG로(금속 0)
+    static Texture2D SmoothTex(string b)
+    {
+        string outp = b + "_MS.png", src = b + "_Rough.jpg";
+        if (!File.Exists(outp) && File.Exists(src))
+        {
+            var t = new Texture2D(2, 2); t.LoadImage(File.ReadAllBytes(src));
+            int w = 1024, h = 1024; var o = new Texture2D(w, h, TextureFormat.RGBA32, false); var px = new Color32[w * h];
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { var c = t.GetPixelBilinear((x + 0.5f) / w, (y + 0.5f) / h); byte a = (byte)Mathf.Clamp(Mathf.RoundToInt((1f - c.r) * 255f), 0, 255); px[y * w + x] = new Color32(0, 0, 0, a); }
+            o.SetPixels32(px); o.Apply(); File.WriteAllBytes(outp, o.EncodeToPNG());
+            Object.DestroyImmediate(t); Object.DestroyImmediate(o);
+            AssetDatabase.ImportAsset(outp);
+        }
+        var ti = (TextureImporter)AssetImporter.GetAtPath(outp);
+        if (!ti) return null;
+        if (ti.sRGBTexture || ti.alphaSource != TextureImporterAlphaSource.FromInput || ti.maxTextureSize != 1024)
+        { ti.sRGBTexture = false; ti.alphaSource = TextureImporterAlphaSource.FromInput; ti.maxTextureSize = 1024; ti.mipmapEnabled = true; ti.textureCompression = TextureImporterCompression.CompressedHQ; ti.SaveAndReimport(); }
+        return AssetDatabase.LoadAssetAtPath<Texture2D>(outp);
     }
     static Texture AtlasTex(string p)
     {

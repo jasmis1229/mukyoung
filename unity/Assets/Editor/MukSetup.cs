@@ -45,6 +45,34 @@ public static class MukSetup
         MukRegion.Build();   // v0.8b: 오픈월드 '동래 해안' 그레이박스(뿌리 씬 + 칸 36개)
     }
 
+    // v0.11: 화면 공간 그늘(SSAO) — 벽과 땅이 만나는 곳, 간판 밑, 골목 안이 어두워져야 물건이 땅에 '붙어' 보임
+    // URP 버전마다 클래스가 공개/비공개라 이름으로 찾음. 설정 필드 이름이 없으면 로그(noprop)만 남김
+    static void AddSSAO()
+    {
+        var rd = AssetDatabase.LoadAssetAtPath<UniversalRendererData>("Assets/Settings/MukURP_Renderer.asset");
+        if (!rd) { L("SSAO no renderer data"); return; }
+        var t = typeof(UniversalRendererData).Assembly.GetTypes().FirstOrDefault(x => x.Name == "ScreenSpaceAmbientOcclusion" && typeof(ScriptableRendererFeature).IsAssignableFrom(x));
+        if (t == null) { L("SSAO type missing"); return; }
+        var f = rd.rendererFeatures.FirstOrDefault(x => x && x.GetType() == t);
+        if (!f)
+        {
+            f = (ScriptableRendererFeature)ScriptableObject.CreateInstance(t); f.name = "SSAO";
+            AssetDatabase.AddObjectToAsset(f, rd); rd.rendererFeatures.Add(f);
+            var sr = new SerializedObject(rd); var map = sr.FindProperty("m_RendererFeatureMap");
+            if (map != null) { map.arraySize = rd.rendererFeatures.Count; long id; AssetDatabase.TryGetGUIDAndLocalFileIdentifier(f, out _, out id); map.GetArrayElementAtIndex(map.arraySize - 1).longValue = id; sr.ApplyModifiedPropertiesWithoutUndo(); }
+        }
+        var so = new SerializedObject(f);
+        void Fl(string n, float v) { var p = so.FindProperty("m_Settings." + n); if (p != null) p.floatValue = v; else L("noprop ssao " + n); }
+        void En(string n, int v) { var p = so.FindProperty("m_Settings." + n); if (p != null) p.enumValueIndex = v; else L("noprop ssao " + n); }
+        void Bo(string n, bool v) { var p = so.FindProperty("m_Settings." + n); if (p != null) p.boolValue = v; else L("noprop ssao " + n); }
+        Fl("Intensity", 1.6f); Fl("Radius", 0.45f); Fl("DirectLightingStrength", 0.35f); Fl("Falloff", 60f);
+        En("Source", 0);   // 깊이만(툰 셰이더에는 DepthNormals 패스가 없음)
+        En("NormalSamples", 2); Bo("Downsample", false); Bo("AfterOpaque", false);
+        so.ApplyModifiedPropertiesWithoutUndo(); f.SetActive(true);
+        EditorUtility.SetDirty(rd); EditorUtility.SetDirty(f);
+        L($"SSAO ok features={rd.rendererFeatures.Count}");
+    }
+
     // ---------- URP ----------
     static void SetupURP()
     {
@@ -77,9 +105,10 @@ public static class MukSetup
         SetInt("m_AdditionalLightsPerObjectLimit", 8);
         SetBool("m_SupportsHDR", true);
         so2.ApplyModifiedPropertiesWithoutUndo();
+        AddSSAO();
         GraphicsSettings.defaultRenderPipeline = rp;
         int cur = QualitySettings.GetQualityLevel();
-        for (int i = 0; i < QualitySettings.names.Length; i++) { QualitySettings.SetQualityLevel(i, false); QualitySettings.renderPipeline = rp; }
+        for (int i = 0; i < QualitySettings.names.Length; i++) { QualitySettings.SetQualityLevel(i, false); QualitySettings.renderPipeline = rp; QualitySettings.realtimeReflectionProbes = true; QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable; }   // v0.11 반사 프로브·비스듬한 길 텍스처 선명하게
         QualitySettings.SetQualityLevel(cur, false);
 
         // 예전에 '항상 포함' 목록에 넣었던 셰이더를 뺀다: GUI/Text Shader(내장)를 넣으면 빌드가

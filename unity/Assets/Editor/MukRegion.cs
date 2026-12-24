@@ -184,7 +184,7 @@ public static class MukRegion
     public static readonly (string name, Vector2 p)[] Gates = { ("전진기지", BaseC + new Vector2(-40, 30)), ("부산항", new Vector2(-260, -300)), ("이기대", new Vector2(220, -300)) };
 
     // ================= 생성 =================
-    struct Obj { public string name; public PrimitiveType t; public Vector3 pos, size; public float yaw, pitch; public Material m; public bool col; public string prop; public float ph; public bool hidden; public Mesh mesh; }   // hidden: 충돌만(모델이 따로 보일 때)   // prop: Tripo GLB 이름(v0.8c), ph: 높이(m)
+    struct Obj { public string name; public PrimitiveType t; public Vector3 pos, size; public float yaw, pitch; public Material m; public bool col; public string prop; public float ph; public bool hidden; public Mesh mesh; public string[] mats; public bool probe; }   // hidden: 충돌만(모델이 따로 보일 때)   // prop: Tripo GLB 이름(v0.8c), ph: 높이(m)
     static List<Obj> objs;
     static System.Random rng;
     static float R() => (float)rng.NextDouble();
@@ -651,12 +651,7 @@ public static class MukRegion
                 if (Vector2.Distance(q, BaseC) < 90) continue;
                 int rk = rnd.Next(3); AddProp("Rubble", "kr_st_rubble_" + rk, q.x, q.y, RubbleH[rk], new Vector3(3, 0, 3), (float)rnd.NextDouble() * 360, 0.1f, true, H(q.x, q.y) + 0.15f); n++;
             }
-            for (int i = 0; i < 8; i++)
-            {
-                float u = 6 + (float)rnd.NextDouble() * (L - 12); int sd = rnd.NextDouble() < 0.5 ? -1 : 1; var q = a + dir * u + nrm * sd * 8.4f;
-                if (Vector2.Distance(q, BaseC) < 90) continue;
-                AddProp("Bush", rnd.NextDouble() < 0.5 ? "kr_bush_a" : "kr_bush_b", q.x, q.y, 0.9f + (float)rnd.NextDouble() * 0.8f, new Vector3(1.2f, 0, 1.2f), (float)rnd.NextDouble() * 360, 0.05f, false, H(q.x, q.y) + 0.15f); n++;
-            }
+            // v0.11: 건물 밑 툰 덤불(Tripo)은 실사 재질 거리에서 초록 덩어리로 떠 보여 뺌
         }
         MukSetup.L($"REGION ruins {n}");
     }
@@ -670,17 +665,34 @@ public static class MukRegion
     class MB
     {
         public List<Vector3> v = new List<Vector3>(); public List<Vector2> uv = new List<Vector2>(); public List<int> t = new List<int>();
+        // v0.11: 재질별 삼각형 묶음(아틀라스 'atlas' + PBR 키). t = 지금 쓰는 묶음
+        public Dictionary<string, List<int>> sub = new Dictionary<string, List<int>>();
+        public MB() { sub["atlas"] = t; }
+        List<int> Sub(string k) { if (!sub.TryGetValue(k, out var l)) sub[k] = l = new List<int>(); return l; }
+        void Tri(List<int> tl, int i, Vector3 a, Vector3 b, Vector3 c, Vector3 n)
+        {
+            if (Vector3.Dot(Vector3.Cross(b - a, c - a), n) >= 0) tl.AddRange(new[] { i, i + 1, i + 2, i, i + 2, i + 3 });
+            else tl.AddRange(new[] { i, i + 2, i + 1, i, i + 3, i + 2 });
+        }
         // 네 점(둘레 순서) + 보이는 쪽 방향 n
         public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector4 r, Vector3 n)
         {
             int i = v.Count; v.Add(a); v.Add(b); v.Add(c); v.Add(d);
             uv.Add(new Vector2(r.x, r.y)); uv.Add(new Vector2(r.z, r.y)); uv.Add(new Vector2(r.z, r.w)); uv.Add(new Vector2(r.x, r.w));
-            if (Vector3.Dot(Vector3.Cross(b - a, c - a), n) >= 0) t.AddRange(new[] { i, i + 1, i + 2, i, i + 2, i + 3 });
-            else t.AddRange(new[] { i, i + 2, i + 1, i, i + 3, i + 2 });
+            Tri(t, i, a, b, c, n);
+        }
+        // PBR 면: 실제 크기 UV(tile m마다 한 번 반복). 바닥은 xz, 벽은 (가로 방향, 높이)
+        public void QuadW(Vector3 a, Vector3 b, Vector3 c, Vector3 d, string mat, float tile, Vector3 n)
+        {
+            int i = v.Count; v.Add(a); v.Add(b); v.Add(c); v.Add(d);
+            var hor = new Vector3(n.z, 0, -n.x); bool flat = Mathf.Abs(n.y) > 0.7f;
+            foreach (var q in new[] { a, b, c, d }) uv.Add(flat ? new Vector2(q.x, q.z) / tile : new Vector2(Vector3.Dot(q, hor.normalized), q.y) / tile);
+            Tri(Sub(mat), i, a, b, c, n);
         }
         // 불규칙한 얼룩(흙·이끼): 가운데 + 둘레 점 부채꼴, 위를 봄
-        public void Blob(Vector2 c, float r, System.Random rnd, Vector4 uvr, System.Func<Vector2, Vector3> place)
+        public void Blob(Vector2 c, float r, System.Random rnd, Vector4 uvr, System.Func<Vector2, Vector3> place, string mat = "atlas")
         {
+            var t = Sub(mat);
             int n = 7, i0 = v.Count; v.Add(place(c)); uv.Add(new Vector2((uvr.x + uvr.z) / 2, (uvr.y + uvr.w) / 2));
             for (int k = 0; k < n; k++)
             {
@@ -693,10 +705,14 @@ public static class MukRegion
                 if (Vector3.Dot(Vector3.Cross(v[a] - v[i0], v[b] - v[i0]), Vector3.up) >= 0) t.AddRange(new[] { i0, a, b }); else t.AddRange(new[] { i0, b, a });
             }
         }
+        public string[] keys;
         public Mesh Save(string path)
         {
             var m = new Mesh { indexFormat = v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
-            m.SetVertices(v); m.SetUVs(0, uv); m.SetTriangles(t, 0); m.RecalculateNormals(); m.RecalculateBounds();
+            keys = sub.Where(kv => kv.Value.Count > 0).Select(kv => kv.Key).ToArray();
+            m.SetVertices(v); m.SetUVs(0, uv); m.subMeshCount = keys.Length;
+            for (int k = 0; k < keys.Length; k++) m.SetTriangles(sub[keys[k]], k);
+            m.RecalculateNormals(); m.RecalculateTangents(); m.RecalculateBounds();   // 탄젠트: PBR 노멀맵용
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             AssetDatabase.DeleteAsset(path); AssetDatabase.CreateAsset(m, path); return m;
         }
@@ -706,7 +722,7 @@ public static class MukRegion
     {
         if (b.v.Count == 0) return;
         var m = b.Save($"{MukWorld.Env}/Korean/Mesh/street_{meshN++}.asset");
-        objs.Add(new Obj { name = n, mesh = m, pos = new Vector3(at.x, 0, at.y), size = Vector3.zero, col = false });
+        objs.Add(new Obj { name = n, mesh = m, mats = b.keys, pos = new Vector3(at.x, 0, at.y), size = Vector3.zero, col = false });
     }
     static Vector3 G(Vector2 p, float up) => new Vector3(p.x, H(p.x, p.y) + up, p.y);
     const float ROAD = 4.5f, WALK = 9f, A_UP = 0.08f, W_UP = 0.2f, L_UP = 0.12f;
@@ -727,14 +743,15 @@ public static class MukRegion
                 {
                     float u1 = Mathf.Min(c1, u + 2f); Vector2 p0 = a + dir * u, p1 = a + dir * u1;
                     float[] xs = { -ROAD, 0, ROAD };
-                    for (int k = 0; k + 1 < xs.Length; k++)   // v0.10d: 30%는 금 간 아스팔트
-                        mb.Quad(G(p0 + nrm * xs[k], A_UP), G(p0 + nrm * xs[k + 1], A_UP), G(p1 + nrm * xs[k + 1], A_UP), G(p1 + nrm * xs[k], A_UP), rnd.NextDouble() < 0.3 ? UV_CRACK[rnd.Next(4)] : UV_ASPH, Vector3.up);
+                    for (int k = 0; k + 1 < xs.Length; k++)   // v0.11: 아스팔트는 PBR(갈라진 도로 사진 재질, 5m마다 반복)
+                        mb.QuadW(G(p0 + nrm * xs[k], A_UP), G(p0 + nrm * xs[k + 1], A_UP), G(p1 + nrm * xs[k + 1], A_UP), G(p1 + nrm * xs[k], A_UP), "road", 5f, Vector3.up);
                     foreach (int sd in new[] { -1, 1 })
                     {
                         Vector2 q0 = p0 + nrm * sd * ROAD, q1 = p1 + nrm * sd * ROAD, r0 = p0 + nrm * sd * WALK, r1 = p1 + nrm * sd * WALK;
-                        mb.Quad(G(q0, W_UP), G(r0, W_UP), G(r1, W_UP), G(q1, W_UP), UV_WALK, Vector3.up);
-                        mb.Quad(G(q0, A_UP - 0.05f), G(q1, A_UP - 0.05f), G(q1, W_UP), G(q0, W_UP), UV_CURB, new Vector3(-nrm.x * sd, 0, -nrm.y * sd));   // 연석 앞면(길 쪽)
-                        mb.Quad(G(r0, -0.3f), G(r1, -0.3f), G(r1, W_UP), G(r0, W_UP), UV_CURB, new Vector3(nrm.x * sd, 0, nrm.y * sd));               // 인도 바깥 턱
+                        mb.QuadW(G(q0, W_UP), G(r0, W_UP), G(r1, W_UP), G(q1, W_UP), "walk", 2.5f, Vector3.up);
+                        mb.QuadW(G(q0, A_UP - 0.05f), G(q1, A_UP - 0.05f), G(q1, W_UP), G(q0, W_UP), "curb", 1.5f, new Vector3(-nrm.x * sd, 0, -nrm.y * sd));   // 연석 앞면(길 쪽)
+                        mb.QuadW(G(r0, -0.3f), G(r1, -0.3f), G(r1, W_UP), G(r0, W_UP), "curb", 1.5f, new Vector3(nrm.x * sd, 0, nrm.y * sd));               // 인도 바깥 턱
+                        mb.QuadW(G(q0, W_UP + 0.006f), G(q1, W_UP + 0.006f), G(q1 + nrm * sd * 0.25f, W_UP + 0.006f), G(q0 + nrm * sd * 0.25f, W_UP + 0.006f), "curb", 1.5f, Vector3.up);   // 연석 윗면(인도 쪽 25cm, 보도블록과 다른 돌)
                     }
                     bool worn = rnd.NextDouble() < 0.18;   // v0.10d: 닳아 끊긴 차선
                     // 가운데 노란 겹선
@@ -753,9 +770,8 @@ public static class MukRegion
                     foreach (int sd in new[] { -1, 1 })
                     {
                         var p = a + dir * (u + (float)rnd.NextDouble() * 2f);
-                        // v0.10d-2: 큰 판처럼 보이던 얼룩을 작게·드물게(연석에 붙은 흙, 건물 밑 이끼)
-                        if (rnd.NextDouble() < 0.22) mb.Blob(p + nrm * sd * (ROAD - 0.35f - (float)rnd.NextDouble() * 0.3f), 0.35f + (float)rnd.NextDouble() * 0.45f, rnd, UV_DIRT, q => G(q, L_UP + 0.02f));
-                        if (rnd.NextDouble() < 0.4) mb.Blob(p + nrm * sd * (WALK - 0.35f), 0.3f + (float)rnd.NextDouble() * 0.45f, rnd, rnd.NextDouble() < 0.6 ? UV_MOSS : UV_DIRT, q => G(q, W_UP + 0.02f));
+                        // v0.11: 아틀라스 흙·이끼 얼룩은 실사 재질 위에서 종이 조각처럼 보여 뺌(물웅덩이만)
+                        if (rnd.NextDouble() < 0.14) mb.Blob(p + nrm * sd * (1f + (float)rnd.NextDouble() * 3f), 0.8f + (float)rnd.NextDouble() * 1.5f, rnd, new Vector4(0, 0, 1, 1), q => G(q, L_UP + 0.014f), "puddle");   // v0.11 물웅덩이(길가 낮은 곳)
                     }
                 AddMesh("Street", mb, a + dir * ((c0 + c1) * 0.5f));
             }
@@ -811,6 +827,12 @@ public static class MukRegion
                 AddProp("Bus", "kr_st_bus", bq.x, bq.y, 3.1f, new Vector3(2.7f, 0, 11f), Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg + 4f, 0.02f, true, H(bq.x, bq.y) + A_UP); streetProps += 2;
             }
         }
+        // v0.11 반사 프로브: 상가 구간을 따라 60m마다(높이 4m), 상자 크기 70×40×70(Spawn). size는 0 — 나무 막기·빈자리 찾기에 끼지 않게
+        foreach (var sg in Urban)
+        {
+            float L = Vector2.Distance(sg[0], sg[1]);
+            for (float u = 20f; u < L; u += 60f) { var q = Vector2.Lerp(sg[0], sg[1], u / L); objs.Add(new Obj { name = "ReflProbe", probe = true, pos = G(q, 4f), size = Vector3.zero, col = false }); }
+        }
         // 전선: 같은 쪽 이웃 전봇대 사이 — 가로대 애자 4줄 + 아래 2줄, 처짐 0.7~1.1m
         float[] wx = { -1.05f, -0.35f, 0.35f, 1.05f, -0.8f, 0.8f }, wz = { 9.3f, 9.3f, 9.3f, 9.3f, 7.72f, 7.72f };
         int wires = 0;
@@ -845,10 +867,7 @@ public static class MukRegion
     }
     // v0.10b: Blender 상가 키트(tools_opt/v10/build_sangga_v10.py, sg_manifest.json) — 폭 w, 깊이 d, 높이 h(m)
     static readonly (string n, float w, float d, float h)[] SG = {
-        ("kr_sg_0", 12, 12, 20.6f), ("kr_sg_1", 7.5f, 9, 21.8f), ("kr_sg_2", 13.5f, 10, 18.7f), ("kr_sg_3", 13.5f, 10, 16.1f), ("kr_sg_4", 7.5f, 12, 16.1f),
-        ("kr_sg_5", 12, 12, 15.6f), ("kr_sg_6", 7.5f, 9, 16.1f), ("kr_sg_7", 7.5f, 12, 21.8f), ("kr_sg_8", 12, 10, 19.2f), ("kr_sg_9", 7.5f, 10, 13.0f),
-        ("kr_sg_10", 13.5f, 9, 19.2f), ("kr_sg_11", 10.5f, 9, 16.1f), ("kr_sg_12", 9, 9, 14.4f), ("kr_sg_13", 10.5f, 12, 16.1f), ("kr_sg_14", 7.5f, 9, 17.5f),
-        ("kr_sg_15", 10.5f, 10, 13.0f), ("kr_sg_16", 12, 12, 16.1f), ("kr_sg_17", 12, 9, 15.6f), ("kr_sg_18", 12, 12, 16.1f), ("kr_sg_19", 10.5f, 9, 12.5f) };   // v0.10c: 20채(12채는 같은 건물이 줄줄이 반복됨)
+        ("kr_sg_0", 12, 12, 20.72f), ("kr_sg_1", 7.5f, 9, 21.8f), ("kr_sg_2", 13.5f, 10, 18.7f), ("kr_sg_3", 13.5f, 10, 16.1f), ("kr_sg_4", 7.5f, 12, 15.6f), ("kr_sg_5", 12, 12, 15.6f), ("kr_sg_6", 7.5f, 9, 16.1f), ("kr_sg_7", 7.5f, 12, 21.8f), ("kr_sg_8", 12, 10, 19.2f), ("kr_sg_9", 7.5f, 10, 13), ("kr_sg_10", 13.5f, 9, 18.7f), ("kr_sg_11", 10.5f, 9, 16.1f), ("kr_sg_12", 9, 9, 14.52f), ("kr_sg_13", 10.5f, 12, 16.1f), ("kr_sg_14", 7.5f, 9, 17.62f), ("kr_sg_15", 10.5f, 10, 13), ("kr_sg_16", 12, 12, 16.1f), ("kr_sg_17", 12, 9, 15.6f), ("kr_sg_18", 12, 12, 16.1f), ("kr_sg_19", 10.5f, 9, 12.5f) };   // v0.11 키트(build_sangga_v11.py) sg_manifest.json
     public static int downtownCount;
     static void Downtown()
     {
@@ -918,8 +937,17 @@ public static class MukRegion
         {
             var mg = new GameObject(o.name); mg.transform.SetParent(parent, false);
             mg.AddComponent<MeshFilter>().sharedMesh = o.mesh;
-            var mr = mg.AddComponent<MeshRenderer>(); mr.sharedMaterial = MukWorld.SgMat(); mr.shadowCastingMode = o.name == "Wire" ? ShadowCastingMode.Off : ShadowCastingMode.On;
+            var mr = mg.AddComponent<MeshRenderer>(); mr.shadowCastingMode = o.name == "Wire" ? ShadowCastingMode.Off : ShadowCastingMode.On;
+            mr.sharedMaterials = (o.mats ?? new[] { "atlas" }).Select(k => k == "atlas" ? MukWorld.SgMat() : k == "puddle" ? MukWorld.PuddleMat() : MukWorld.PbrMat(k)).ToArray();
             mg.isStatic = true; return;
+        }
+        if (o.probe)   // v0.11 반사 프로브: 유리·젖은 길에 주변이 비치게(불러올 때 한 번 찍음)
+        {
+            var pg = new GameObject("ReflProbe"); pg.transform.SetParent(parent, false); pg.transform.position = o.pos;
+            var rp = pg.AddComponent<ReflectionProbe>(); rp.mode = ReflectionProbeMode.Realtime; rp.refreshMode = ReflectionProbeRefreshMode.OnAwake;
+            rp.timeSlicingMode = ReflectionProbeTimeSlicingMode.IndividualFaces; rp.size = new Vector3(70, 40, 70); rp.resolution = 128; rp.boxProjection = false; rp.importance = 1;
+            rp.farClipPlane = 400f; rp.shadowDistance = 0f; rp.hdr = true;
+            return;
         }
         if (o.prop != null)
         {
@@ -1177,14 +1205,14 @@ public static class MukRegion
     {
         var sun = new GameObject("Sun").AddComponent<Light>();
         // v0.10d: 해 질 녘(목표 그림 street_b) — 낮은 금빛 해, 따뜻한 안개. 해는 기지→항구 길(남서)을 바라볼 때 앞쪽
-        sun.type = LightType.Directional; sun.color = new Color(1f, 0.8f, 0.6f); sun.intensity = 1.3f;
+        sun.type = LightType.Directional; sun.color = new Color(1f, 0.9f, 0.78f); sun.intensity = 1.5f;   // v0.11: PBR 재질에선 v0.10 금빛이 너무 주황 → 조금 덜 붉게
         sun.shadows = LightShadows.Soft; sun.shadowStrength = 0.8f; sun.transform.rotation = Quaternion.Euler(24f, 28f, 0f);
         RenderSettings.ambientMode = AmbientMode.Trilight;
         RenderSettings.ambientSkyColor = new Color(0.6f, 0.62f, 0.72f);
-        RenderSettings.ambientEquatorColor = new Color(0.68f, 0.58f, 0.5f);
+        RenderSettings.ambientEquatorColor = new Color(0.64f, 0.6f, 0.56f);
         RenderSettings.ambientGroundColor = new Color(0.32f, 0.28f, 0.24f);
         RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Linear; RenderSettings.fogStartDistance = 60; RenderSettings.fogEndDistance = 1100;
-        RenderSettings.fogColor = new Color(0.86f, 0.74f, 0.6f);
+        RenderSettings.fogColor = new Color(0.84f, 0.78f, 0.7f);   // v0.11: 덜 주황(실사 재질에선 화면 전체가 갈색으로 뭉침)
         string sp = $"{Dir}/Sky2.mat";   // v0.8c: 툰 구름 하늘(Muk/Sky)
         AssetDatabase.DeleteAsset(sp);
         var sky = new Material(Shader.Find("Muk/Sky") ?? Shader.Find("Skybox/Procedural"));
@@ -1283,8 +1311,10 @@ public static class MukRegion
         AssetDatabase.DeleteAsset(p);
         var prof = ScriptableObject.CreateInstance<VolumeProfile>(); AssetDatabase.CreateAsset(prof, p);
         var bloom = prof.Add<Bloom>(true); bloom.threshold.value = 1.1f; bloom.intensity.value = 0.5f;
-        var ca = prof.Add<ColorAdjustments>(true); ca.contrast.value = 10f; ca.saturation.value = -8f; ca.colorFilter.value = new Color(1f, 0.95f, 0.88f);   // v0.10d: 조금 바랜 따뜻한 색(침식된 도시)
+        var ca = prof.Add<ColorAdjustments>(true); ca.contrast.value = 10f; ca.saturation.value = -8f; ca.colorFilter.value = new Color(1f, 0.98f, 0.95f);   // v0.10d: 조금 바랜 따뜻한 색(침식된 도시)
         var vig = prof.Add<Vignette>(true); vig.intensity.value = 0.18f;
+        var tm = prof.Add<Tonemapping>(true); tm.mode.value = TonemappingMode.Neutral;   // v0.11: 밝은 하늘·유리 반사가 하얗게 날아가지 않게(영화 같은 끝 처리)
+        ca.postExposure.value = 0.25f;
         foreach (var c in prof.components) { c.name = c.GetType().Name; AssetDatabase.AddObjectToAsset(c, prof); }
         EditorUtility.SetDirty(prof); AssetDatabase.SaveAssets();
         var vgo = new GameObject("PostVolume"); var v = vgo.AddComponent<Volume>(); v.isGlobal = true; v.sharedProfile = prof;
