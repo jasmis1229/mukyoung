@@ -11,7 +11,7 @@ using UnityEngine.Rendering.Universal;
 // 배치는 웹 프로토타입 v0.5와 같은 좌표. 건물은 Kenney City Kit Commercial(CC0).
 public static class MukWorld
 {
-    const string Env = "Assets/Env";
+    public const string Env = "Assets/Env";
     static System.Random rng;
     static float R() => (float)rng.NextDouble();
     static Transform world;
@@ -568,7 +568,10 @@ public static class MukWorld
         var go = (GameObject)PrefabUtility.InstantiatePrefab(pf); go.name = name; go.transform.SetParent(parent, false);
         int mi = 0;
         foreach (var mf in go.GetComponentsInChildren<MeshFilter>()) mf.sharedMesh = CompactMesh(mf.sharedMesh, $"{Env}/Korean/Mesh/{name}_{mi++}.asset");
-        if (!propMats.TryGetValue(name, out var m))
+        bool kit = name.StartsWith("kr_sg") || name.StartsWith("kr_st") || name.StartsWith("kr_tower");   // v0.10b~d: 상가·거리·폐허 키트는 아틀라스 한 장·재질 하나를 같이 씀
+        string mk = kit ? "kr_sg" : name;
+        Material m = kit ? SgMat() : null;
+        if (!kit && !propMats.TryGetValue(mk, out m))
         {
             Texture bc = null; var src = go.GetComponentInChildren<Renderer>().sharedMaterial;
             if (src) foreach (var p in src.GetTexturePropertyNames()) { var t = src.GetTexture(p); var lp = p.ToLowerInvariant(); if (t && (lp.Contains("basecolor") || lp.Contains("maintex"))) { bc = t; break; } }
@@ -586,7 +589,7 @@ public static class MukWorld
             b = MukSetup.Bounds(go);
             var col = new GameObject(name + "_Col"); col.transform.SetParent(go.transform.parent, false); col.transform.position = b.center;
             // 둥근 소품은 85%로(걸리지 않게). v0.9g: 상자 모양(컨테이너)은 85%면 끝이 0.9m씩 비어 카메라·몸이 속으로 들어갔음 → 거의 꽉 채움
-            bool boxy = name.StartsWith("kr_cont");
+            bool boxy = name.StartsWith("kr_cont") || name.StartsWith("kr_sg") || name.StartsWith("kr_st_bus") || name.StartsWith("kr_st_car");
             var bx = col.AddComponent<BoxCollider>(); bx.size = Vector3.Scale(new Vector3(Mathf.Min(b.size.x, colMax), b.size.y, Mathf.Min(b.size.z, colMax)), boxy ? new Vector3(0.98f, 1f, 0.98f) : Vector3.one * 0.85f);
         }
         return go;
@@ -645,6 +648,25 @@ public static class MukWorld
 
     // GLB에 들어 있는 기본색 텍스처를 PNG 파일로 한 번 꺼내 두고(그 뒤로는 재사용), 일반 텍스처처럼 압축해서 쓴다.
     // glTFast가 만든 텍스처는 압축 없는 RGBA라 소품 하나가 20MB였음(웹 빌드 데이터 210MB의 대부분).
+    public static Material SgMat()
+    {
+        if (propMats.TryGetValue("kr_sg", out var m) && m) return m;
+        var at = AtlasTex($"{Env}/Korean/Tex/sg_atlas.png");
+        m = MukSetup.Toon("Assets/Materials/Prop_kr_sg.mat", at, new Color(0.95f, 0.93f, 0.93f), new Color(0.58f, 0.57f, 0.7f), 1.4f);
+        propMats["kr_sg"] = m; return m;
+    }
+    static Texture AtlasTex(string p)
+    {
+        var ti = (TextureImporter)AssetImporter.GetAtPath(p);
+        if (ti && (ti.maxTextureSize != 4096 || ti.textureCompression != TextureImporterCompression.CompressedHQ))
+        {
+            ti.maxTextureSize = 4096; ti.textureCompression = TextureImporterCompression.CompressedHQ; ti.sRGBTexture = true; ti.mipmapEnabled = true; ti.anisoLevel = 4;
+            ti.SaveAndReimport();
+        }
+        var t = AssetDatabase.LoadAssetAtPath<Texture2D>(p);
+        if (!t) MukSetup.L("prop atlas missing " + p);
+        return t;
+    }
     public static Texture PropTex(string name, Texture src)
     {
         string p = $"{Env}/Korean/Tex/{name}_bc.png";

@@ -88,6 +88,19 @@ public static class MukRegion
         float port = SS(-610, -585, x) * (1 - SS(-55, -35, x)) * (1 - SS(-245, -228, z)) * SS(2.0f, 3.0f, h);
         Over(w, 5, Mathf.Max(1 - SS(60, 68, Vector2.Distance(p, BaseC)), port));   // v0.8c: 기지 포장은 광장(60m)까지, 벽 안쪽 띠는 풀밭
         Over(w, 6, 1 - SS(65, 125, Vector2.Distance(p, ErosionC) + n1 * 40 + n2 * 10));
+        Over(w, 5, (1 - SS(8.5f, 10.5f, UrbanDist(x, z) + n2 * 0.8f)) * (1 - SS(0.35f, 0.6f, sl)));   // v0.10b: 상가 거리는 길+인도 포장(폭 약 18m)
+        { float dist = (1 - SS(52f, 70f, UrbanDist(x, z) + n1 * 18f)) * (1 - SS(0.4f, 0.7f, sl)) * SS(84f, 98f, Vector2.Distance(p, BaseC)); Over(w, 5, dist * 0.92f); Over(w, 4, dist * SS(0.02f, 0.22f, n2) * 0.75f); }   // v0.10e 시가지 땅: 포장 + 흙 얼룩(나무·풀이 안 남)
+    }
+    // v0.10b 상가 거리 구간(Roads 안의 선분) — 지형 포장 폭과 건물 배치가 같은 선을 씀
+    public static readonly Vector2[][] Urban = {
+        new[] { new Vector2(-120, -40), new Vector2(-170, -160) }, new[] { new Vector2(-170, -160), new Vector2(-300, -250) },
+        new[] { new Vector2(-200, 40), new Vector2(-330, 90) },
+    };
+    public static float UrbanDist(float x, float z)
+    {
+        var p = new Vector2(x, z); float d = 1e9f;
+        foreach (var s in Urban) d = Mathf.Min(d, SegDist(p, s[0], s[1]));
+        return d;
     }
     public static Color FarColor(float x, float z, System.Func<float, float, float> hf)
     {
@@ -171,7 +184,7 @@ public static class MukRegion
     public static readonly (string name, Vector2 p)[] Gates = { ("전진기지", BaseC + new Vector2(-40, 30)), ("부산항", new Vector2(-260, -300)), ("이기대", new Vector2(220, -300)) };
 
     // ================= 생성 =================
-    struct Obj { public string name; public PrimitiveType t; public Vector3 pos, size; public float yaw, pitch; public Material m; public bool col; public string prop; public float ph; public bool hidden; }   // hidden: 충돌만(모델이 따로 보일 때)   // prop: Tripo GLB 이름(v0.8c), ph: 높이(m)
+    struct Obj { public string name; public PrimitiveType t; public Vector3 pos, size; public float yaw, pitch; public Material m; public bool col; public string prop; public float ph; public bool hidden; public Mesh mesh; }   // hidden: 충돌만(모델이 따로 보일 때)   // prop: Tripo GLB 이름(v0.8c), ph: 높이(m)
     static List<Obj> objs;
     static System.Random rng;
     static float R() => (float)rng.NextDouble();
@@ -187,6 +200,9 @@ public static class MukRegion
         var layers = TerrainLayers(out var tmat);
         objs = new List<Obj>();
         Layout();
+        Ruins();      // v0.10d: 무너진 아파트(상가보다 먼저 — 상가가 겹치지 않게 피함)·결정·잔해
+        Downtown();   // v0.10b: 기지→항구·마을 길가 옛 상가 거리
+        Street();     // v0.10c: 아스팔트·인도·차선·횡단보도, 전봇대·전선, 신호등, 버려진 차·버스, 정류장
         Plants();
         MukSetup.L($"REGION objs={objs.Count}");
         BakeMap();
@@ -603,6 +619,292 @@ public static class MukRegion
         objs.Add(new Obj { name = n, t = t, pos = new Vector3(x, gy + yOff, z), size = size, yaw = yaw, m = m, col = col });
     }
     // v0.8c: Tripo 모델 배치. 바닥은 발자국 안 지형의 가장 낮은 곳 - sink(비탈에서 뜨지 않게, 오르막 쪽은 땅에 묻힘)
+    // ================= v0.10d 폐허(무너진 아파트·결정·잔해·덤불) =================
+    static readonly (Vector2 p, int k)[] Towers = { (new Vector2(-218, -92), 0), (new Vector2(-84, -150), 1), (new Vector2(-282, -188), 2) };
+    static readonly float[] TowerH = { 44.4f, 50f, 50f };
+    static readonly float[] RubbleH = { 1.77f, 1.88f, 1.47f };
+    static void Ruins()
+    {
+        var rnd = new System.Random(3030); int n = 0;
+        foreach (var (p, k) in Towers)
+        {
+            // 앞(발코니 면)이 가장 가까운 상가 길을 봄
+            Vector2 best = p; float bd = 1e9f;
+            foreach (var sg in Urban) { var ab = sg[1] - sg[0]; float t = Mathf.Clamp01(Vector2.Dot(p - sg[0], ab) / ab.sqrMagnitude); var q = sg[0] + ab * t; float d = Vector2.Distance(p, q); if (d < bd) { bd = d; best = q; } }
+            var f = (best - p).normalized; float yaw = Mathf.Atan2(f.x, f.y) * Mathf.Rad2Deg;
+            AddProp("Tower", "kr_tower_" + k, p.x, p.y, TowerH[k], new Vector3(34, 0, 16), yaw, 1.5f); n++;
+            // 무너진 가운데를 뚫고 나온 결정
+            var cp = p + f * 9f + new Vector2(f.y, -f.x) * ((float)rnd.NextDouble() * 8 - 4);
+            AddProp("Crystal", "kr_crystal", cp.x, cp.y, 14f + (float)rnd.NextDouble() * 6f, new Vector3(5, 0, 5), (float)rnd.NextDouble() * 360, 0.5f, true); n++;
+            MukSetup.L($"REGION tower {k} at {p} faces road d={bd:F0}");
+        }
+        // 꺾이는 길모퉁이 바깥 결정 무더기(목표 그림의 분홍 결정)
+        var corner = Urban[0][1]; var d0 = (Urban[0][1] - Urban[0][0]).normalized; var d1 = (Urban[1][1] - Urban[1][0]).normalized; var outv = (d0 - d1).normalized;
+        for (int i = 0; i < 3; i++) { var c = corner + outv * (17f + i * 3f) + new Vector2(-outv.y, outv.x) * (i - 1) * 4f; AddProp("Crystal", "kr_crystal", c.x, c.y, 7f + i * 3f, new Vector3(3, 0, 3), i * 70f, 0.3f, true); n++; }
+        // 인도의 잔해 더미, 건물 밑 덤불
+        foreach (var sg in Urban)
+        {
+            Vector2 a = sg[0], b = sg[1], dir = (b - a).normalized, nrm = new Vector2(-dir.y, dir.x); float L = Vector2.Distance(a, b);
+            for (int i = 0; i < 4; i++)
+            {
+                float u = 12 + (float)rnd.NextDouble() * (L - 24); int sd = rnd.NextDouble() < 0.5 ? -1 : 1; var q = a + dir * u + nrm * sd * (7.2f + (float)rnd.NextDouble() * 0.6f);
+                if (Vector2.Distance(q, BaseC) < 90) continue;
+                int rk = rnd.Next(3); AddProp("Rubble", "kr_st_rubble_" + rk, q.x, q.y, RubbleH[rk], new Vector3(3, 0, 3), (float)rnd.NextDouble() * 360, 0.1f, true, H(q.x, q.y) + 0.15f); n++;
+            }
+            for (int i = 0; i < 8; i++)
+            {
+                float u = 6 + (float)rnd.NextDouble() * (L - 12); int sd = rnd.NextDouble() < 0.5 ? -1 : 1; var q = a + dir * u + nrm * sd * 8.4f;
+                if (Vector2.Distance(q, BaseC) < 90) continue;
+                AddProp("Bush", rnd.NextDouble() < 0.5 ? "kr_bush_a" : "kr_bush_b", q.x, q.y, 0.9f + (float)rnd.NextDouble() * 0.8f, new Vector3(1.2f, 0, 1.2f), (float)rnd.NextDouble() * 360, 0.05f, false, H(q.x, q.y) + 0.15f); n++;
+            }
+        }
+        MukSetup.L($"REGION ruins {n}");
+    }
+    // ================= v0.10c 거리(상가 구간 Urban 위) =================
+    // 아틀라스(tools_opt/v10/sg_atlas.json) 색 칸 — 128px 칸 가운데 40%만 씀(밉맵 번짐 방지)
+    static Vector4 Cell(int x, int y) { float cx = x + 64, cy = y + 64; return new Vector4((cx - 26) / 2048f, 1 - (cy + 26) / 4096f, (cx + 26) / 2048f, 1 - (cy - 26) / 4096f); }
+    static Vector4 CellFull(int x, int y) => new Vector4((x + 3) / 2048f, 1 - (y + 125) / 4096f, (x + 125) / 2048f, 1 - (y + 3) / 4096f);   // 무늬 있는 칸(금 간 아스팔트)은 칸 거의 전부
+    static readonly Vector4[] UV_CRACK = { CellFull(0, 3936), CellFull(128, 3936), CellFull(256, 3936), CellFull(384, 3936) };
+    static readonly Vector4 UV_DIRT = Cell(0, 3808), UV_MOSS = Cell(128, 3808), UV_DEBRIS = Cell(256, 3808);
+    static readonly Vector4 UV_ASPH = Cell(384, 128), UV_WALK = Cell(512, 128), UV_WHITE = Cell(640, 128), UV_YEL = Cell(768, 128), UV_WIRE = Cell(1920, 128), UV_CURB = Cell(256, 128);
+    class MB
+    {
+        public List<Vector3> v = new List<Vector3>(); public List<Vector2> uv = new List<Vector2>(); public List<int> t = new List<int>();
+        // 네 점(둘레 순서) + 보이는 쪽 방향 n
+        public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector4 r, Vector3 n)
+        {
+            int i = v.Count; v.Add(a); v.Add(b); v.Add(c); v.Add(d);
+            uv.Add(new Vector2(r.x, r.y)); uv.Add(new Vector2(r.z, r.y)); uv.Add(new Vector2(r.z, r.w)); uv.Add(new Vector2(r.x, r.w));
+            if (Vector3.Dot(Vector3.Cross(b - a, c - a), n) >= 0) t.AddRange(new[] { i, i + 1, i + 2, i, i + 2, i + 3 });
+            else t.AddRange(new[] { i, i + 2, i + 1, i, i + 3, i + 2 });
+        }
+        // 불규칙한 얼룩(흙·이끼): 가운데 + 둘레 점 부채꼴, 위를 봄
+        public void Blob(Vector2 c, float r, System.Random rnd, Vector4 uvr, System.Func<Vector2, Vector3> place)
+        {
+            int n = 7, i0 = v.Count; v.Add(place(c)); uv.Add(new Vector2((uvr.x + uvr.z) / 2, (uvr.y + uvr.w) / 2));
+            for (int k = 0; k < n; k++)
+            {
+                float a = k * Mathf.PI * 2 / n + (float)rnd.NextDouble() * 0.4f, rr = r * (0.55f + (float)rnd.NextDouble() * 0.6f);
+                v.Add(place(c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * rr)); uv.Add(new Vector2(Mathf.Lerp(uvr.x, uvr.z, 0.5f + Mathf.Cos(a) * 0.5f), Mathf.Lerp(uvr.y, uvr.w, 0.5f + Mathf.Sin(a) * 0.5f)));
+            }
+            for (int k = 0; k < n; k++)
+            {
+                int a = i0 + 1 + k, b = i0 + 1 + (k + 1) % n;
+                if (Vector3.Dot(Vector3.Cross(v[a] - v[i0], v[b] - v[i0]), Vector3.up) >= 0) t.AddRange(new[] { i0, a, b }); else t.AddRange(new[] { i0, b, a });
+            }
+        }
+        public Mesh Save(string path)
+        {
+            var m = new Mesh { indexFormat = v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+            m.SetVertices(v); m.SetUVs(0, uv); m.SetTriangles(t, 0); m.RecalculateNormals(); m.RecalculateBounds();
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            AssetDatabase.DeleteAsset(path); AssetDatabase.CreateAsset(m, path); return m;
+        }
+    }
+    static int meshN;
+    static void AddMesh(string n, MB b, Vector2 at)
+    {
+        if (b.v.Count == 0) return;
+        var m = b.Save($"{MukWorld.Env}/Korean/Mesh/street_{meshN++}.asset");
+        objs.Add(new Obj { name = n, mesh = m, pos = new Vector3(at.x, 0, at.y), size = Vector3.zero, col = false });
+    }
+    static Vector3 G(Vector2 p, float up) => new Vector3(p.x, H(p.x, p.y) + up, p.y);
+    const float ROAD = 4.5f, WALK = 9f, A_UP = 0.08f, W_UP = 0.2f, L_UP = 0.12f;
+    public static int streetProps;
+    static void Street()
+    {
+        meshN = 0; streetProps = 0; var rnd = new System.Random(2020);
+        var poles = new List<(Vector3 p, Vector2 across)>[2];
+        for (int si = 0; si < Urban.Length; si++)
+        {
+            Vector2 a = Urban[si][0], b = Urban[si][1], dir = (b - a).normalized, nrm = new Vector2(-dir.y, dir.x); float L = Vector2.Distance(a, b);
+            float t0 = si == 0 ? 0 : -ROAD, t1 = L + (si == 0 ? ROAD : 0);   // 꺾이는 곳은 이어 붙도록 조금 겹침
+            // 길과 인도 — 16m 덩어리(칸 씬 경계에 맞게 나눔)
+            for (float c0 = t0; c0 < t1 - 0.01f; c0 += 16f)
+            {
+                float c1 = Mathf.Min(t1, c0 + 16f); var mb = new MB();
+                for (float u = c0; u < c1 - 0.01f; u += 2f)
+                {
+                    float u1 = Mathf.Min(c1, u + 2f); Vector2 p0 = a + dir * u, p1 = a + dir * u1;
+                    float[] xs = { -ROAD, 0, ROAD };
+                    for (int k = 0; k + 1 < xs.Length; k++)   // v0.10d: 30%는 금 간 아스팔트
+                        mb.Quad(G(p0 + nrm * xs[k], A_UP), G(p0 + nrm * xs[k + 1], A_UP), G(p1 + nrm * xs[k + 1], A_UP), G(p1 + nrm * xs[k], A_UP), rnd.NextDouble() < 0.3 ? UV_CRACK[rnd.Next(4)] : UV_ASPH, Vector3.up);
+                    foreach (int sd in new[] { -1, 1 })
+                    {
+                        Vector2 q0 = p0 + nrm * sd * ROAD, q1 = p1 + nrm * sd * ROAD, r0 = p0 + nrm * sd * WALK, r1 = p1 + nrm * sd * WALK;
+                        mb.Quad(G(q0, W_UP), G(r0, W_UP), G(r1, W_UP), G(q1, W_UP), UV_WALK, Vector3.up);
+                        mb.Quad(G(q0, A_UP - 0.05f), G(q1, A_UP - 0.05f), G(q1, W_UP), G(q0, W_UP), UV_CURB, new Vector3(-nrm.x * sd, 0, -nrm.y * sd));   // 연석 앞면(길 쪽)
+                        mb.Quad(G(r0, -0.3f), G(r1, -0.3f), G(r1, W_UP), G(r0, W_UP), UV_CURB, new Vector3(nrm.x * sd, 0, nrm.y * sd));               // 인도 바깥 턱
+                    }
+                    bool worn = rnd.NextDouble() < 0.18;   // v0.10d: 닳아 끊긴 차선
+                    // 가운데 노란 겹선
+                    if (!worn) foreach (float off in new[] { -0.27f, 0.12f })
+                        mb.Quad(G(p0 + nrm * off, L_UP), G(p0 + nrm * (off + 0.15f), L_UP), G(p1 + nrm * (off + 0.15f), L_UP), G(p1 + nrm * off, L_UP), UV_YEL, Vector3.up);
+                    // 바깥 흰 실선(길 가장자리 30cm 안)
+                    foreach (int sd in new[] { -1, 1 })
+                    {
+                        if (rnd.NextDouble() < 0.15) continue;
+                        float o0 = sd * (ROAD - 0.45f), o1 = sd * (ROAD - 0.3f);
+                        mb.Quad(G(p0 + nrm * o0, L_UP), G(p0 + nrm * o1, L_UP), G(p1 + nrm * o1, L_UP), G(p1 + nrm * o0, L_UP), UV_WHITE, Vector3.up);
+                    }
+                }
+                // v0.10d 흙·모래가 쌓인 연석 가, 인도 바깥(건물 밑)의 이끼
+                for (float u = c0; u < c1 - 0.01f; u += 2f)
+                    foreach (int sd in new[] { -1, 1 })
+                    {
+                        var p = a + dir * (u + (float)rnd.NextDouble() * 2f);
+                        // v0.10d-2: 큰 판처럼 보이던 얼룩을 작게·드물게(연석에 붙은 흙, 건물 밑 이끼)
+                        if (rnd.NextDouble() < 0.22) mb.Blob(p + nrm * sd * (ROAD - 0.35f - (float)rnd.NextDouble() * 0.3f), 0.35f + (float)rnd.NextDouble() * 0.45f, rnd, UV_DIRT, q => G(q, L_UP + 0.02f));
+                        if (rnd.NextDouble() < 0.4) mb.Blob(p + nrm * sd * (WALK - 0.35f), 0.3f + (float)rnd.NextDouble() * 0.45f, rnd, rnd.NextDouble() < 0.6 ? UV_MOSS : UV_DIRT, q => G(q, W_UP + 0.02f));
+                    }
+                AddMesh("Street", mb, a + dir * ((c0 + c1) * 0.5f));
+            }
+            // 횡단보도: 구간 끝 쪽과 가운데(길 방향으로 3m 긴 흰 줄 0.5m 간격)
+            foreach (float tc in new[] { 14f, L * 0.5f, L - 14f })
+            {
+                var mb = new MB();
+                for (float x = -ROAD + 0.6f; x < ROAD - 0.6f; x += 1f)
+                {
+                    Vector2 p0 = a + dir * (tc - 1.5f) + nrm * x, p1 = a + dir * (tc + 1.5f) + nrm * x;
+                    mb.Quad(G(p0, L_UP + 0.01f), G(p0 + nrm * 0.5f, L_UP + 0.01f), G(p1 + nrm * 0.5f, L_UP + 0.01f), G(p1, L_UP + 0.01f), UV_WHITE, Vector3.up);
+                }
+                AddMesh("Crosswalk", mb, a + dir * tc);
+                // 신호등: 횡단보도 양쪽 연석, 팔이 길 위로
+                foreach (int sd in new[] { -1, 1 })
+                {
+                    if (rnd.NextDouble() < 0.35) continue;
+                    var f = -nrm * sd; var foot = a + dir * (tc + sd * 2.6f) + nrm * sd * (ROAD + 0.7f);
+                    var c = foot + f * 2.24f;   // 모델 상자 가운데 = 기둥에서 팔 쪽으로 2.24m
+                    float yaw = Mathf.Atan2(f.y, -f.x) * Mathf.Rad2Deg;   // 모델의 팔(Blender +x) = 유니티 -x(glTFast가 x를 뒤집음)
+                    AddProp("TrafficLight", "kr_st_tlight", c.x, c.y, 6.2f, new Vector3(0.6f, 0, 0.6f), yaw, 0.05f, false, H(foot.x, foot.y) + W_UP - 0.05f); streetProps++;
+                }
+            }
+            // 전봇대: 인도 연석 쪽, 28m마다(양쪽 엇갈림)
+            for (int sdI = 0; sdI < 2; sdI++)
+            {
+                int sd = sdI == 0 ? -1 : 1; if (poles[sdI] == null) poles[sdI] = new List<(Vector3, Vector2)>();
+                for (float u = 8f + sdI * 14f; u < L - 4f; u += 28f)
+                {
+                    var q = a + dir * u + nrm * sd * (ROAD + 0.55f);   // 연석 쪽(건물 앞 차양·세로 간판과 겹치지 않게)
+                    if (Vector2.Distance(q, BaseC) < 88 || Mathf.Abs(u - 14f) < 5f || Mathf.Abs(u - L * 0.5f) < 5f || Mathf.Abs(u - (L - 14f)) < 5f) continue;   // 신호등 자리 비움
+                    float yaw = Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg;   // 가로대(모델 x)가 길을 가로지름
+                    float gy = H(q.x, q.y) + W_UP - 0.05f;
+                    AddProp("Pole", "kr_st_pole", q.x, q.y, 10f, new Vector3(0.5f, 0, 0.5f), yaw, 0.05f, true, gy); streetProps++;
+                    poles[sdI].Add((new Vector3(q.x, gy, q.y), nrm));
+                }
+            }
+            // 버려진 차: 차선 가장자리·인도에 비스듬히(가운데 3.4m는 비움 — 봇 길)
+            int nc = 3 + rnd.Next(3);
+            for (int k = 0; k < nc; k++)
+            {
+                float u = 10 + (float)rnd.NextDouble() * (L - 20); int sd = rnd.NextDouble() < 0.5 ? -1 : 1;
+                bool walk = rnd.NextDouble() < 0.3; float lat = walk ? 6.4f : 3.0f + (float)rnd.NextDouble() * 0.35f;
+                var q = a + dir * u + nrm * sd * lat; var fd = dir * (rnd.NextDouble() < 0.5 ? 1 : -1);
+                float yaw = Mathf.Atan2(fd.x, fd.y) * Mathf.Rad2Deg + (float)(rnd.NextDouble() * 2 - 1) * (walk ? 55 : 10);
+                AddProp("Car", "kr_st_car_" + rnd.Next(4), q.x, q.y, 1.42f, new Vector3(2f, 0, 4.5f), yaw, 0.02f, true, H(q.x, q.y) + (walk ? W_UP : A_UP)); streetProps++;
+            }
+            if (si == 1)   // 항구로 가는 길: 정류장과 멈춘 버스
+            {
+                float u = L * 0.32f; var q = a + dir * u + nrm * (ROAD + 2.2f); var f = -nrm;
+                AddProp("BusStop", "kr_st_busstop", q.x, q.y, 3.3f, new Vector3(4.2f, 0, 1.5f), Mathf.Atan2(f.x, f.y) * Mathf.Rad2Deg, 0.02f, true, H(q.x, q.y) + W_UP);
+                var bq = a + dir * (u + 3f) + nrm * 3.05f;
+                AddProp("Bus", "kr_st_bus", bq.x, bq.y, 3.1f, new Vector3(2.7f, 0, 11f), Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg + 4f, 0.02f, true, H(bq.x, bq.y) + A_UP); streetProps += 2;
+            }
+        }
+        // 전선: 같은 쪽 이웃 전봇대 사이 — 가로대 애자 4줄 + 아래 2줄, 처짐 0.7~1.1m
+        float[] wx = { -1.05f, -0.35f, 0.35f, 1.05f, -0.8f, 0.8f }, wz = { 9.3f, 9.3f, 9.3f, 9.3f, 7.72f, 7.72f };
+        int wires = 0;
+        foreach (var side in poles)
+        {
+            if (side == null) continue;
+            for (int i = 0; i + 1 < side.Count; i++)
+            {
+                var (pa, na) = side[i]; var (pb, nb) = side[i + 1];
+                if (Vector3.Distance(pa, pb) > 40f) continue;   // 다른 구간 전봇대끼리는 잇지 않음
+                var mb = new MB(); float sag = 0.7f + (float)rnd.NextDouble() * 0.4f;
+                for (int w = 0; w < wx.Length; w++)
+                {
+                    Vector3 A = pa + new Vector3(na.x, 0, na.y) * wx[w] + Vector3.up * wz[w], B = pb + new Vector3(nb.x, 0, nb.y) * wx[w] + Vector3.up * wz[w];
+                    const int SEG = 10; const float R = 0.025f;
+                    for (int k = 0; k < SEG; k++)
+                    {
+                        float s0 = k / (float)SEG, s1 = (k + 1) / (float)SEG;
+                        Vector3 P0 = Vector3.Lerp(A, B, s0) + Vector3.down * sag * 4 * s0 * (1 - s0), P1 = Vector3.Lerp(A, B, s1) + Vector3.down * sag * 4 * s1 * (1 - s1);
+                        var fwd = (P1 - P0).normalized; var side1 = Vector3.Cross(fwd, Vector3.up).normalized * R; var up1 = Vector3.up * R;
+                        foreach (float sg in new[] { 1f, -1f })   // 앞뒤 양면(한쪽만 그리면 반대편에서 사라짐)
+                        {
+                            mb.Quad(P0 + up1, P1 + up1, P1 - up1, P0 - up1, UV_WIRE, side1 * sg);    // 세로 판(옆에서 보임)
+                            mb.Quad(P0 + side1, P1 + side1, P1 - side1, P0 - side1, UV_WIRE, Vector3.up * sg);   // 가로 판(아래·위에서 보임)
+                        }
+                    }
+                }
+                AddMesh("Wire", mb, new Vector2((pa.x + pb.x) * 0.5f, (pa.z + pb.z) * 0.5f)); wires++;
+            }
+        }
+        MukSetup.L($"REGION street meshes {meshN} props {streetProps} wires {wires}");
+    }
+    // v0.10b: Blender 상가 키트(tools_opt/v10/build_sangga_v10.py, sg_manifest.json) — 폭 w, 깊이 d, 높이 h(m)
+    static readonly (string n, float w, float d, float h)[] SG = {
+        ("kr_sg_0", 12, 12, 20.6f), ("kr_sg_1", 7.5f, 9, 21.8f), ("kr_sg_2", 13.5f, 10, 18.7f), ("kr_sg_3", 13.5f, 10, 16.1f), ("kr_sg_4", 7.5f, 12, 16.1f),
+        ("kr_sg_5", 12, 12, 15.6f), ("kr_sg_6", 7.5f, 9, 16.1f), ("kr_sg_7", 7.5f, 12, 21.8f), ("kr_sg_8", 12, 10, 19.2f), ("kr_sg_9", 7.5f, 10, 13.0f),
+        ("kr_sg_10", 13.5f, 9, 19.2f), ("kr_sg_11", 10.5f, 9, 16.1f), ("kr_sg_12", 9, 9, 14.4f), ("kr_sg_13", 10.5f, 12, 16.1f), ("kr_sg_14", 7.5f, 9, 17.5f),
+        ("kr_sg_15", 10.5f, 10, 13.0f), ("kr_sg_16", 12, 12, 16.1f), ("kr_sg_17", 12, 9, 15.6f), ("kr_sg_18", 12, 12, 16.1f), ("kr_sg_19", 10.5f, 9, 12.5f) };   // v0.10c: 20채(12채는 같은 건물이 줄줄이 반복됨)
+    public static int downtownCount;
+    static void Downtown()
+    {
+        var rnd = new System.Random(1010); downtownCount = 0; var placed = new List<(Vector2 c, float r)>();
+        foreach (var sgm in Urban)
+        {
+            Vector2 a = sgm[0], b = sgm[1], dir = (b - a).normalized, nrm = new Vector2(-dir.y, dir.x); float L = Vector2.Distance(a, b);
+            foreach (int side in new[] { -1, 1 })
+            {
+                float t = 6f; int last = -1, last2 = -1;
+                while (t < L - 6f)
+                {
+                    int ki; do ki = rnd.Next(SG.Length); while (ki == last || ki == last2);   // 바로 옆·두 칸 옆에 같은 건물 안 둠
+                    last2 = last; last = ki; var k = SG[ki];
+                    if (t + k.w > L - 6f) break;
+                    float back = 9f + k.d * 0.5f + (float)rnd.NextDouble() * 0.6f;   // 길 가운데에서 9m(차도 4.5 + 인도 4.5) 뒤가 건물 앞면
+                    var c = a + dir * (t + k.w * 0.5f) + nrm * side * back;
+                    var f = -nrm * side; float yaw = Mathf.Atan2(f.x, f.y) * Mathf.Rad2Deg;
+                    float r = Mathf.Max(k.w, k.d) * 0.5f;
+                    bool ok = Vector2.Distance(c, BaseC) > 92 + r && H(c.x, c.y) > 1.6f && RoadDist(c.x, c.y) > back - 1.5f;   // 기지 벽 밖, 물 밖, 다른 길을 막지 않음
+                    foreach (var tw in Towers) if (Vector2.Distance(c, tw.p) < r + 20f) ok = false;   // v0.10d 아파트 자리
+                    if (ok) { float hmin = 1e9f, hmax = -1e9f; for (int i = 0; i < 8; i++) { float an = i * Mathf.PI / 4; float hh = H(c.x + Mathf.Cos(an) * r, c.y + Mathf.Sin(an) * r); hmin = Mathf.Min(hmin, hh); hmax = Mathf.Max(hmax, hh); } ok = hmax - hmin < 3.5f; }
+                    if (ok) { AddProp("Sangga", k.n, c.x, c.y, k.h, new Vector3(k.w, 0, k.d), yaw, 0.15f); downtownCount++; placed.Add((c, r)); }
+                    t += k.w + (rnd.NextDouble() < 0.18 ? 3.5f + (float)rnd.NextDouble() * 2f : 0.2f + (float)rnd.NextDouble() * 0.6f);   // 가끔 골목
+                }
+            }
+        }
+        int front = downtownCount;
+        // v0.10e 뒷골목 블록: 길에서 2·3번째 줄(골목 4m 사이). 큰길 한 줄만 있으면 뒤가 풀밭이라 '길 하나짜리 세트장'처럼 보였음
+        var rnd2 = new System.Random(1011);
+        foreach (var sgm in Urban)
+        {
+            Vector2 a = sgm[0], b = sgm[1], dir = (b - a).normalized, nrm = new Vector2(-dir.y, dir.x); float L = Vector2.Distance(a, b);
+            for (int row = 1; row <= 2; row++)
+                foreach (int side in new[] { -1, 1 })
+                {
+                    float t = 4f + (float)rnd2.NextDouble() * 6f; int last = -1;
+                    while (t < L - 6f)
+                    {
+                        int ki; do ki = rnd2.Next(SG.Length); while (ki == last); last = ki; var k = SG[ki];
+                        if (t + k.w > L - 4f) break;   // 구간 끝 너머(항구로 내려가는 길)를 막지 않음
+                        float back = 9f + row * 16.5f + k.d * 0.5f;   // 앞줄 깊이 최대 12m + 골목 4.5m
+                        var c = a + dir * (t + k.w * 0.5f) + nrm * side * back;
+                        var f = -nrm * side; float yaw = Mathf.Atan2(f.x, f.y) * Mathf.Rad2Deg + (float)(rnd2.NextDouble() * 6 - 3);
+                        float r = Mathf.Max(k.w, k.d) * 0.5f;
+                        bool ok = rnd2.NextDouble() > 0.12 && Vector2.Distance(c, BaseC) > 92 + r && H(c.x, c.y) > 1.6f && RoadDist(c.x, c.y) > back - 1.5f && UrbanDist(c.x, c.y) > back - 1.5f;   // 12%는 빈 터
+                        foreach (var tw in Towers) if (Vector2.Distance(c, tw.p) < r + 20f) ok = false;
+                        if (ok) foreach (var (pc, pr) in placed) if (Vector2.Distance(c, pc) < (r + pr) * 0.85f) { ok = false; break; }   // 다른 구간 줄과 겹침(꺾이는 안쪽)
+                        if (ok) { float hmin = 1e9f, hmax = -1e9f; for (int i = 0; i < 8; i++) { float an = i * Mathf.PI / 4; float hh = H(c.x + Mathf.Cos(an) * r, c.y + Mathf.Sin(an) * r); hmin = Mathf.Min(hmin, hh); hmax = Mathf.Max(hmax, hh); } ok = hmax - hmin < 4.5f; }
+                        if (ok) { AddProp("Sangga", k.n, c.x, c.y, k.h, new Vector3(k.w, 0, k.d), yaw, 0.4f); downtownCount++; placed.Add((c, r)); }
+                        t += k.w + (rnd2.NextDouble() < 0.3 ? 3.5f + (float)rnd2.NextDouble() * 3f : 0.4f + (float)rnd2.NextDouble() * 0.8f);
+                    }
+                }
+        }
+        MukSetup.L($"REGION downtown {downtownCount} (front {front}, back {downtownCount - front})");
+    }
     static void AddProp(string n, string prop, float x, float z, float height, Vector3 foot, float yaw, float sink = 0.3f, bool col = true, float fixedY = float.NaN)
     {
         float r = Mathf.Max(foot.x, foot.z) * 0.5f, gy = H(x, z);
@@ -612,6 +914,13 @@ public static class MukRegion
     }
     static void Spawn(Obj o, Transform parent)
     {
+        if (o.mesh)   // v0.10c: 길·전선처럼 코드로 만든 그물(아틀라스 재질)
+        {
+            var mg = new GameObject(o.name); mg.transform.SetParent(parent, false);
+            mg.AddComponent<MeshFilter>().sharedMesh = o.mesh;
+            var mr = mg.AddComponent<MeshRenderer>(); mr.sharedMaterial = MukWorld.SgMat(); mr.shadowCastingMode = o.name == "Wire" ? ShadowCastingMode.Off : ShadowCastingMode.On;
+            mg.isStatic = true; return;
+        }
         if (o.prop != null)
         {
             var pg = MukWorld.Prop(o.prop, o.pos, o.ph, o.yaw, parent, o.col, 999f);
@@ -811,7 +1120,7 @@ public static class MukRegion
             for (int i = 0; i + 1 < rd.Length; i++)
             {
                 var d = rd[i + 1] - rd[i]; int n = Mathf.FloorToInt(d.magnitude / 32f); var side = new Vector2(d.y, -d.x).normalized;
-                for (int k = 1; k <= n; k++) { var p = rd[i] + d * (k / (float)(n + 1)) + side * 5.2f; if (RiverDist(p.x, p.y) < 30 || H(p.x, p.y) < 1) continue; AddProp("Pole", "kr_pole", p.x, p.y, 8.6f, new Vector3(1, 0, 1), Mathf.Atan2(d.x, d.y) * Mathf.Rad2Deg, 0.2f); }
+                for (int k = 1; k <= n; k++) { var p = rd[i] + d * (k / (float)(n + 1)) + side * 5.2f; if (RiverDist(p.x, p.y) < 30 || H(p.x, p.y) < 1 || UrbanDist(p.x, p.y) < 14) continue; AddProp("Pole", "kr_pole", p.x, p.y, 8.6f, new Vector3(1, 0, 1), Mathf.Atan2(d.x, d.y) * Mathf.Rad2Deg, 0.2f); }
             }
         AddProp("Pocha", "kr_pocha", 252, 268, 2.7f, new Vector3(4, 0, 3), 135f, 0.1f);
         for (int k = 0; k < 8; k++) { float z = VillageC.y - 240 + k * 30, x = VillageC.x + (k % 2 == 0 ? 11 : -11); AddProp(k % 3 == 0 ? "Scooter" : "Trash", k % 3 == 0 ? "kr_scooter" : "kr_trash", x, z, k % 3 == 0 ? 1.25f : 1.05f, new Vector3(1.5f, 0, 1.5f), (k % 2 == 0 ? -90 : 90) + R() * 20, 0.05f); }
@@ -867,17 +1176,25 @@ public static class MukRegion
     static void Lighting()
     {
         var sun = new GameObject("Sun").AddComponent<Light>();
-        sun.type = LightType.Directional; sun.color = new Color(1f, 0.94f, 0.84f); sun.intensity = 1.35f;
-        sun.shadows = LightShadows.Soft; sun.shadowStrength = 0.75f; sun.transform.rotation = Quaternion.Euler(36f, -40f, 0f);
+        // v0.10d: 해 질 녘(목표 그림 street_b) — 낮은 금빛 해, 따뜻한 안개. 해는 기지→항구 길(남서)을 바라볼 때 앞쪽
+        sun.type = LightType.Directional; sun.color = new Color(1f, 0.8f, 0.6f); sun.intensity = 1.3f;
+        sun.shadows = LightShadows.Soft; sun.shadowStrength = 0.8f; sun.transform.rotation = Quaternion.Euler(24f, 28f, 0f);
         RenderSettings.ambientMode = AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = new Color(0.62f, 0.7f, 0.86f);
-        RenderSettings.ambientEquatorColor = new Color(0.55f, 0.6f, 0.6f);
-        RenderSettings.ambientGroundColor = new Color(0.34f, 0.33f, 0.28f);
-        RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Linear; RenderSettings.fogStartDistance = 220; RenderSettings.fogEndDistance = 2100;
-        RenderSettings.fogColor = new Color(0.71f, 0.8f, 0.9f);
+        RenderSettings.ambientSkyColor = new Color(0.6f, 0.62f, 0.72f);
+        RenderSettings.ambientEquatorColor = new Color(0.68f, 0.58f, 0.5f);
+        RenderSettings.ambientGroundColor = new Color(0.32f, 0.28f, 0.24f);
+        RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Linear; RenderSettings.fogStartDistance = 60; RenderSettings.fogEndDistance = 1100;
+        RenderSettings.fogColor = new Color(0.86f, 0.74f, 0.6f);
         string sp = $"{Dir}/Sky2.mat";   // v0.8c: 툰 구름 하늘(Muk/Sky)
         AssetDatabase.DeleteAsset(sp);
-        var sky = new Material(Shader.Find("Muk/Sky") ?? Shader.Find("Skybox/Procedural")); AssetDatabase.CreateAsset(sky, sp);
+        var sky = new Material(Shader.Find("Muk/Sky") ?? Shader.Find("Skybox/Procedural"));
+        if (sky.HasProperty("_Zenith"))   // v0.10d 해 질 녘 하늘
+        {
+            sky.SetColor("_Zenith", new Color(0.34f, 0.46f, 0.68f)); sky.SetColor("_Horizon", new Color(0.98f, 0.8f, 0.58f)); sky.SetColor("_Below", new Color(0.86f, 0.74f, 0.6f));
+            sky.SetColor("_SunColor", new Color(1f, 0.86f, 0.62f)); sky.SetFloat("_SunSize", 0.997f);
+            sky.SetColor("_CloudLit", new Color(1f, 0.86f, 0.7f)); sky.SetColor("_CloudShade", new Color(0.6f, 0.54f, 0.6f)); sky.SetFloat("_CloudCover", 0.52f);
+        }
+        AssetDatabase.CreateAsset(sky, sp);
         RenderSettings.skybox = sky; RenderSettings.sun = sun;
     }
 
@@ -966,7 +1283,7 @@ public static class MukRegion
         AssetDatabase.DeleteAsset(p);
         var prof = ScriptableObject.CreateInstance<VolumeProfile>(); AssetDatabase.CreateAsset(prof, p);
         var bloom = prof.Add<Bloom>(true); bloom.threshold.value = 1.1f; bloom.intensity.value = 0.5f;
-        var ca = prof.Add<ColorAdjustments>(true); ca.contrast.value = 6f; ca.saturation.value = 4f;
+        var ca = prof.Add<ColorAdjustments>(true); ca.contrast.value = 10f; ca.saturation.value = -8f; ca.colorFilter.value = new Color(1f, 0.95f, 0.88f);   // v0.10d: 조금 바랜 따뜻한 색(침식된 도시)
         var vig = prof.Add<Vignette>(true); vig.intensity.value = 0.18f;
         foreach (var c in prof.components) { c.name = c.GetType().Name; AssetDatabase.AddObjectToAsset(c, prof); }
         EditorUtility.SetDirty(prof); AssetDatabase.SaveAssets();

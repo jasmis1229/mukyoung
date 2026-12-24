@@ -70,6 +70,7 @@ public class WorldDirector : Director
         if (gateFound.Length > 0) gateFound[0] = true;   // v0.9a: 전진기지 이음문으로 도착하므로 처음부터 연결(첫 판에서 귀환 이동이 막혔음)
         var args = System.Environment.GetCommandLineArgs();
         if (System.Array.IndexOf(args, "-camtest") >= 0) gameObject.AddComponent<CamTest>();   // v0.9g 카메라 검사
+        if (System.Array.IndexOf(args, "-viewshot") >= 0) gameObject.AddComponent<ViewShot>();   // v0.10b 풍경 사진
         bool tour = args.Contains("-worldtour");
         noSave = tour || args.Contains("-nosave");
         noFoes = tour || args.Contains("-nofoes");   // 순회 봇은 적 없이(싸움 논리가 없음)
