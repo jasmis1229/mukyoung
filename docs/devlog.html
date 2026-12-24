@@ -268,8 +268,23 @@
 <p>아직: 무료 Quaternius 도시 키트는 받지 않음(이번엔 재질이 먼저). 먼 산·나무는 예전 그대로, 빌드 크기 451MB → 648MB.</p>
 </div>
 
-<h2><span class="k">NEXT</span>다음에 할 것</h2>
-<ul class="clean"><li>같은 PBR 방식으로 부산항·해운대·산복도로, 먼 산과 나무</li><li>벽 덩굴·쓰레기·간판 조명(밤)</li><li>사용자 플레이 피드백</li><li>2부 준비</li></ul>
+<div class="ver"><div class="date">12/25 새벽</div><h3>v0.12 — 네모·동그라미였던 차·풀·나무를 실사 모델로</h3>
+<figure class=""><img loading="lazy" src="img/v12_compare.jpg" alt="전후"><figcaption>같은 자리 전(v0.11, 윤곽을 민 세단) / 후(v0.12, Tripo로 만든 낡은 1톤 트럭·잎 카드 가로수·풀·분전함·맨홀)</figcaption></figure>
+<div class="grid g2"><figure class=""><img loading="lazy" src="img/v12_compare2.jpg" alt="전후 2"><figcaption>항구 쪽 길: 상자 버스 → 녹슨 시내버스, 덮개 씌운 차</figcaption></figure><figure class=""><img loading="lazy" src="img/v12_field.jpg" alt="들판"><figcaption>기지 밖 들판: 풀잎 덤불과 가지·잎이 있는 나무</figcaption></figure></div>
+<p>사용자 피드백: "새 버전이 훨씬 좋아 보이네. 근데 차랑 풀이나 나무들이 그냥 네모거나 둥글기만 하는 건 짜치네."</p>
+<table><tr><th>항목</th><th>내용</th></tr>
+<tr><td>차</td><td>Tripo 글→3D로 낡은 해치백·1톤 트럭·1990년대 시내버스 → Tripo 리토폴로지(삼각형 약 1.4~1.6만 면, Smart UV) → GLB. Poly Haven(CC0) '덮개 씌운 차'도 섞음. 같은 차가 줄지어 서지 않게 고름</td></tr>
+<tr><td>나무·덤불</td><td>Blender 스크립트로 직접 만든 나무 4종·덤불 2종: 휘어진 줄기·가지 관 + 깃털 잎 카드(알파 자르기). 잎·껍질 텍스처는 Poly Haven jacaranda_tree(CC0). 잎 노멀은 수관 가운데에서 바깥으로 — 카드 하나하나가 납작하게 빛나지 않게</td></tr>
+<tr><td>풀</td><td>셰이더로 그린 원뿔 풀 → 풀잎 카드 덤불 3종(grass_bermuda_01 아틀라스). 길가 홈·건물 밑동·들판에 깔고, 고사리(Poly Haven fern_02)도 섞음</td></tr>
+<tr><td>길가 소품</td><td>Poly Haven(CC0) 쓰레기통·폐타이어·분전함·맨홀 뚜껑. 가로수는 16m마다(전봇대·횡단보도 피함)</td></tr>
+<tr><td>재질</td><td>GLB 안 텍스처를 Blender로 1K PNG로 꺼내(<code>dump_tex_v12.py</code>) 압축 텍스처 URP Lit 재질로. 잎·껍질 재질은 나무끼리 같이 씀</td></tr></table>
+<p><b>고친 것</b> — ① 첫 빌드가 648MB → 1115MB: glTFast가 GLB 안 2K 텍스처를 압축 없이 들여옴 → PNG로 꺼내 압축(703MB). ② 들판 풀이 푸르스름하고 시커멓게: glTFast 양면 재질이 뒷면 노멀을 뒤집어서 → URP Lit 양면 + 위를 보는 노멀. ③ 덮개 차만 재질을 못 찾음: Blender가 재질 이름에 붙인 '.001'을 한쪽만 뗌 → 양쪽 다 떼게.</p>
+<p><b>검사</b> — 같은 자리 풍경 사진으로 견줌. 프롤로그 1분 57초 쓰러짐 0. 의뢰 봇 1부 처음→끝 591초 쓰러짐 0(막힘은 예전부터 있던 기지 동문 한 곳), 월드 순회 19구간 502초 쓰러짐 0(프레임 128~144). 빌드 648MB → 703MB.</p>
+<p>아직: 먼 산은 툰 그대로, 부산항·해운대·산복도로 쪽 PBR, 나무 흔들림(바람)은 없음.</p>
 </div>
-<footer>묵영(墨影) 개발 기록 · 만들어 보고 있는 중인 개인 프로젝트예요 · 최종 갱신 <!--UPDATED-->2026-12-24 · <a href="https://github.com/jasmis1229/mukyoung">저장소</a></footer>
+
+<h2><span class="k">NEXT</span>다음에 할 것</h2>
+<ul class="clean"><li>같은 PBR 방식으로 부산항·해운대·산복도로, 먼 산</li><li>나무·풀 바람 흔들림</li><li>벽 덩굴·쓰레기·간판 조명(밤)</li><li>사용자 플레이 피드백</li><li>2부 준비</li></ul>
+</div>
+<footer>묵영(墨影) 개발 기록 · 만들어 보고 있는 중인 개인 프로젝트예요 · 최종 갱신 <!--UPDATED-->2026-12-25 · <a href="https://github.com/jasmis1229/mukyoung">저장소</a></footer>
 </body></html>

@@ -563,10 +563,42 @@ public static class MukWorld
     static readonly Dictionary<string, Material> propMats = new Dictionary<string, Material>();
     public static GameObject Prop(string name, Vector3 pos, float height, float yaw, Transform parent, bool solid, float colMax = 1.6f)
     {
-        var pf = AssetDatabase.LoadAssetAtPath<GameObject>($"{Env}/Korean/{name}.glb");
+        // v0.12: 'ph_fern_02#1'처럼 #번호 = 파일 안 여러 변형(Poly Haven 풀·잡초는 한 파일에 줄지어 있음) 중 하나만
+        string file = name; int variant = -1; int hi = name.IndexOf('#');
+        if (hi > 0) { file = name.Substring(0, hi); int.TryParse(name.Substring(hi + 1), out variant); }
+        var pf = AssetDatabase.LoadAssetAtPath<GameObject>($"{Env}/Korean/{file}.glb");
         if (!pf) return null;
         var go = (GameObject)PrefabUtility.InstantiatePrefab(pf); go.name = name; go.transform.SetParent(parent, false);
+        if (variant >= 0)
+        {
+            PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            var holder = go.transform; while (holder.childCount == 1 && holder.GetChild(0).childCount > 1) holder = holder.GetChild(0);
+            for (int c = holder.childCount - 1; c >= 0; c--) if (c != variant % Mathf.Max(1, holder.childCount)) Object.DestroyImmediate(holder.GetChild(c).gameObject);
+        }
         int mi = 0;
+        // v0.12: Poly Haven 모델(ph_)·식물 키트(veg_)·Tripo 실사 모델(tp_)은 glTF 재질(실사, 잎은 알파 자르기·양면)을 그대로 씀
+        if (file.StartsWith("ph_") || file.StartsWith("veg_") || file.StartsWith("tp_"))
+        {
+            foreach (var r in go.GetComponentsInChildren<Renderer>()) { r.shadowCastingMode = ShadowCastingMode.On; r.sharedMaterials = r.sharedMaterials.Select(sm => GltfLit(sm, file)).ToArray(); }
+            go.transform.localRotation = Quaternion.Euler(0, yaw + PROP_YAW, 0);
+            var b0 = MukSetup.Bounds(go); go.transform.localScale *= height / Mathf.Max(b0.size.y, 1e-3f);
+            b0 = MukSetup.Bounds(go);
+            bool trunk = file.StartsWith("veg_tree");   // 나무는 모델 원점 = 줄기 밑동 → 수관이 한쪽으로 쏠려도 줄기를 pos에(상자 가운데로 옮기지 않음)
+            if (trunk) { var tp = go.transform.position; go.transform.position = new Vector3(pos.x, tp.y + pos.y - b0.min.y, pos.z); }
+            else go.transform.position += pos - new Vector3(b0.center.x, b0.min.y, b0.center.z);
+            if (solid && trunk)
+            {
+                var ct = new GameObject(name + "_Col"); ct.transform.SetParent(go.transform.parent, false); ct.transform.position = pos + Vector3.up * 2.5f;
+                ct.AddComponent<CapsuleCollider>().height = 5f; ct.GetComponent<CapsuleCollider>().radius = 0.35f;
+            }
+            else if (solid)
+            {
+                b0 = MukSetup.Bounds(go);
+                var col0 = new GameObject(name + "_Col"); col0.transform.SetParent(go.transform.parent, false); col0.transform.position = b0.center;
+                var bx0 = col0.AddComponent<BoxCollider>(); bx0.size = new Vector3(Mathf.Min(b0.size.x, colMax), b0.size.y, Mathf.Min(b0.size.z, colMax)) * 0.9f;
+            }
+            return go;
+        }
         bool kit = name.StartsWith("kr_sg") || name.StartsWith("kr_st") || name.StartsWith("kr_tower");   // v0.10b~d: 상가·거리·폐허 키트는 아틀라스 한 장·재질 하나를 같이 씀
         // v0.11: 상가 키트는 노멀맵(PBR)에 탄젠트가 필요 → 탄젠트를 버리는 CompactMesh를 건너뜀. 재질은 glTF 재질 이름대로 바꿔 낌
         bool pbrKit = kit;   // v0.11: 상가·거리·폐허 키트 전부 탄젠트를 넣어 내보냄(build_*_v11.py)
@@ -663,6 +695,51 @@ public static class MukWorld
         var at = AtlasTex($"{Env}/Korean/Tex/sg_atlas.png");
         m = LitMat($"Assets/Materials/Pbr/{key}.mat", at, null, null, Color.white, smooth);
         propMats[key] = m; return m;
+    }
+    // v0.12b: glTF 재질(ph_/veg_/tp_) → URP Lit + 압축 텍스처
+    //   까닭: glTFast는 GLB 안 텍스처를 압축 없이 들여와 v0.12a 빌드가 648MB → 1115MB. 또 glTFast 양면 재질은 뒷면 노멀을 뒤집어 풀 카드 뒷면이 시커멨음
+    //   텍스처는 tools_opt/v12/dump_tex_v12.py가 Blender에서 꺼낸 PNG(Assets/Env/Korean/GlTex/<키>_d·_n·_ms.png, <키>.clip)
+    //   키: veg_는 재질 이름만(나무·덤불·풀이 잎·껍질 재질을 같이 씀), 그 밖은 '<파일>__<재질>'
+    public static string GlKey(string file, string mat)
+    {
+        string n = System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(mat ?? "", @"\.\d{3}$", ""), @"[^A-Za-z0-9]", "_");   // Blender가 붙인 '.001'은 dump_tex_v12.py처럼 뗌
+        return file.StartsWith("veg_") ? n : file + "__" + n;
+    }
+    public static Material GltfLit(Material src, string file)
+    {
+        if (!src) return src;
+        string key = GlKey(file, src.name);
+        if (propMats.TryGetValue("gl_" + key, out var m) && m) return m;
+        string b = $"{Env}/Korean/GlTex/{key}";
+        if (!File.Exists(b + "_d.png")) { MukSetup.L("GLTEX_MISSING " + key); return src; }
+        bool clip = File.Exists(b + ".clip");
+        var bc = GlTex(b + "_d.png", false, true, clip);
+        var nr = File.Exists(b + "_n.png") ? GlTex(b + "_n.png", true, false, false) : null;
+        var ms = File.Exists(b + "_ms.png") ? GlTex(b + "_ms.png", false, false, false) : null;
+        // 풀은 땅빛에 맞게 조금 밝고 따뜻하게(첫 화면에서 푸르스름하고 어두웠음)
+        var tint = key.Contains("grass") ? new Color(1.08f, 1.08f, 0.9f) : Color.white;
+        m = LitMat($"Assets/Materials/Gl/{key}.mat", bc, nr, ms, tint, ms ? 1f : 0.2f, ms ? 1f : 0f);
+        if (clip)
+        {
+            m.SetFloat("_AlphaClip", 1f); m.SetFloat("_Cutoff", 0.5f); m.EnableKeyword("_ALPHATEST_ON");
+            m.SetFloat("_Cull", 0f); m.doubleSidedGI = true; m.SetOverrideTag("RenderType", "TransparentCutout"); m.renderQueue = (int)RenderQueue.AlphaTest;
+        }
+        m.enableInstancing = true; EditorUtility.SetDirty(m);
+        propMats["gl_" + key] = m; return m;
+    }
+    static Texture2D GlTex(string p, bool normal, bool srgb, bool alpha)
+    {
+        var ti = (TextureImporter)AssetImporter.GetAtPath(p);
+        if (!ti) { AssetDatabase.ImportAsset(p); ti = (TextureImporter)AssetImporter.GetAtPath(p); }
+        if (!ti) return null;
+        var want = normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
+        if (ti.textureType != want || ti.sRGBTexture != srgb || ti.maxTextureSize != 1024 || ti.alphaIsTransparency != alpha || ti.textureCompression != TextureImporterCompression.Compressed)
+        {
+            ti.textureType = want; ti.sRGBTexture = srgb; ti.maxTextureSize = 1024; ti.mipmapEnabled = true; ti.anisoLevel = 4;
+            ti.alphaSource = TextureImporterAlphaSource.FromInput; ti.alphaIsTransparency = alpha; ti.mipMapsPreserveCoverage = alpha; ti.alphaTestReferenceValue = 0.5f;
+            ti.textureCompression = TextureImporterCompression.Compressed; ti.SaveAndReimport();
+        }
+        return AssetDatabase.LoadAssetAtPath<Texture2D>(p);
     }
     static Material LitMat(string path, Texture bc, Texture nrm, Texture ms, Color tint, float smooth, float metal = 0f)
     {

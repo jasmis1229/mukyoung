@@ -203,6 +203,7 @@ public static class MukRegion
         Ruins();      // v0.10d: 무너진 아파트(상가보다 먼저 — 상가가 겹치지 않게 피함)·결정·잔해
         Downtown();   // v0.10b: 기지→항구·마을 길가 옛 상가 거리
         Street();     // v0.10c: 아스팔트·인도·차선·횡단보도, 전봇대·전선, 신호등, 버려진 차·버스, 정류장
+        Green();      // v0.12: 가로수·잡초·덤불·생활 소품(Poly Haven)
         Plants();
         MukSetup.L($"REGION objs={objs.Count}");
         BakeMap();
@@ -452,7 +453,8 @@ public static class MukRegion
 
     // ---------------- 식생(v0.8c): 나무(Blender 생성 GLB → 합친 메시 프리팹, 지형 나무) + 풀(지형 디테일, 인스턴싱) ----------------
     static GameObject[] treePf; static float[] treeR;   // 프리팹, 충돌/간격 반지름
-    static readonly string[] TreeNames = { "kr_pine_a", "kr_pine_b", "kr_tree_a", "kr_tree_b", "kr_bush_a", "kr_bush_b", "kr_deadtree" };
+    // v0.12: 둥근 덩어리 나무(Tripo·툰) → 잎 카드 나무(tools_opt/v12/build_veg_v12.py). 순서(종류 번호)는 그대로: 0·1 큰 나무(예전 소나무 자리), 2·3 활엽수, 4·5 덤불, 6 죽은 나무
+    static readonly string[] TreeNames = { "veg_tree_2", "veg_tree_0", "veg_tree_1", "veg_tree_3", "veg_bush_0", "veg_bush_1", "kr_deadtree" };
     static GameObject grassGreen, grassDry;
     static List<Vector3> blockers;   // 나무를 두지 않을 곳(xz, 반지름)
     static void Plants()
@@ -464,6 +466,7 @@ public static class MukRegion
         {
             var src = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Env/Korean/{TreeNames[i]}.glb");
             if (!src) { MukSetup.L("REGION missing tree " + TreeNames[i]); continue; }
+            if (TreeNames[i].StartsWith("veg_")) { treePf[i] = VegPrefab(dir, TreeNames[i], src, out treeR[i]); continue; }
             var tmp = (GameObject)PrefabUtility.InstantiatePrefab(src);
             var cis = new List<CombineInstance>(); Texture tex = null;
             foreach (var mf in tmp.GetComponentsInChildren<MeshFilter>())
@@ -487,11 +490,41 @@ public static class MukRegion
             treeR[i] = bush ? 1.2f : 3.2f;
             treePf[i] = PrefabUtility.SaveAsPrefabAsset(go, $"{dir}/{TreeNames[i]}.prefab"); Object.DestroyImmediate(go);
         }
-        grassGreen = GrassPrefab(dir, "grass_green", new Color(0.2f, 0.31f, 0.13f), new Color(0.42f, 0.56f, 0.24f), new Color(0.54f, 0.58f, 0.27f), 0.48f);
-        grassDry = GrassPrefab(dir, "grass_dry", new Color(0.32f, 0.34f, 0.15f), new Color(0.6f, 0.6f, 0.33f), new Color(0.5f, 0.56f, 0.26f), 0.32f);
+        // v0.12 풀: 풀잎 카드 덤불(grass_bermuda_01 아틀라스). 예전 셰이더 풀(GrassPrefab)은 없을 때 대신
+        var vg0 = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Env/Korean/veg_grass_0.glb"); var vg2 = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Env/Korean/veg_grass_2.glb");
+        grassGreen = vg0 ? VegPrefab(dir, "veg_grass_0", vg0, out _) : GrassPrefab(dir, "grass_green", new Color(0.2f, 0.31f, 0.13f), new Color(0.42f, 0.56f, 0.24f), new Color(0.54f, 0.58f, 0.27f), 0.48f);
+        grassDry = vg2 ? VegPrefab(dir, "veg_grass_2", vg2, out _) : GrassPrefab(dir, "grass_dry", new Color(0.32f, 0.34f, 0.15f), new Color(0.6f, 0.6f, 0.33f), new Color(0.5f, 0.56f, 0.26f), 0.32f);
         blockers = new List<Vector3>();
         foreach (var o in objs) if (o.name != "Crystal") blockers.Add(new Vector3(o.pos.x, o.pos.z, Mathf.Max(o.size.x, o.size.z) * 0.6f + 3f));
         foreach (var g in Gates) blockers.Add(new Vector3(g.p.x, g.p.y, 8));
+    }
+    // v0.12 잎 카드 식물 → 지형 나무·풀 프리팹: 메시 하나(서브메시 = 줄기·잎), glTF 재질을 복사해 인스턴싱 켬(지형 풀은 인스턴싱 필요)
+    static GameObject VegPrefab(string dir, string name, GameObject src, out float rad)
+    {
+        var tmp = (GameObject)PrefabUtility.InstantiatePrefab(src);
+        var cis = new List<CombineInstance>(); var mats = new List<Material>();
+        foreach (var mf in tmp.GetComponentsInChildren<MeshFilter>())
+        {
+            var r = mf.GetComponent<Renderer>();
+            for (int sm = 0; sm < mf.sharedMesh.subMeshCount; sm++)
+            {
+                cis.Add(new CombineInstance { mesh = mf.sharedMesh, subMeshIndex = sm, transform = tmp.transform.worldToLocalMatrix * mf.transform.localToWorldMatrix });
+                var srcM = r.sharedMaterials[Mathf.Min(sm, r.sharedMaterials.Length - 1)];
+                mats.Add(MukWorld.GltfLit(srcM, name));   // v0.12b: 압축 텍스처 URP Lit(같은 잎·껍질 재질을 같이 씀)
+            }
+        }
+        var mesh = new Mesh { name = name }; mesh.CombineMeshes(cis.ToArray(), false, true); mesh.RecalculateBounds();
+        Object.DestroyImmediate(tmp);
+        string meshp = $"{dir}/{name}_mesh.asset"; AssetDatabase.DeleteAsset(meshp); AssetDatabase.CreateAsset(mesh, meshp);
+        var go = new GameObject(name); go.AddComponent<MeshFilter>().sharedMesh = mesh;
+        var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterials = mats.ToArray();
+        bool grass = name.Contains("grass"); mr.shadowCastingMode = grass ? ShadowCastingMode.Off : ShadowCastingMode.On;
+        bool tree = name.Contains("tree");
+        if (tree) { var cc = go.AddComponent<CapsuleCollider>(); cc.radius = 0.4f; cc.height = 5f; cc.center = new Vector3(0, 2.5f, 0); }
+        rad = tree ? 3.2f : grass ? 0.4f : 1.4f;
+        var pf = PrefabUtility.SaveAsPrefabAsset(go, $"{dir}/{name}.prefab"); Object.DestroyImmediate(go);
+        MukSetup.L($"REGION veg prefab {name} sub={mats.Count} tris={mesh.triangles.Length / 3} h={mesh.bounds.size.y:F1}");
+        return pf;
     }
     // 풀 덤불 메시: 반지름 0.35m 안에 잎 9장, 잎마다 3마디(끝으로 갈수록 가늘고 휘어짐). uv.y = 높이 비율(셰이더 색·바람)
     static GameObject GrassPrefab(string dir, string name, Color root, Color tip, Color varc, float hgt)
@@ -606,7 +639,7 @@ public static class MukRegion
                 float bare = Mathf.Max(w[2], Mathf.Max(w[3] + w[7], Mathf.Max(w[4], Mathf.Max(w[5], w[6]))));
                 if (bare > 0.35f) continue;
                 float patch = 0.55f + 0.45f * SS(-0.15f, 0.2f, Fbm(x * 3.1f + 70, z * 3.1f - 50));
-                float a = w[0] * patch * 2.8f, b = w[1] * patch * 1.3f;   // v0.8c: 마른 풀은 밀밭처럼 보여 줄임
+                float a = w[0] * patch * 1.6f, b = w[1] * patch * 0.8f;   // v0.8c: 마른 풀은 밀밭처럼 보여 줄임. v0.12: 잎 카드 덤불은 한 덩이가 커서 줄임
                 g0[j, i] = Mathf.FloorToInt(a + Rn()); g1[j, i] = Mathf.FloorToInt(b + Rn());
             }
         td.SetDetailLayer(0, 0, 0, g0); td.SetDetailLayer(0, 0, 1, g1);
@@ -717,6 +750,56 @@ public static class MukRegion
             AssetDatabase.DeleteAsset(path); AssetDatabase.CreateAsset(m, path); return m;
         }
     }
+    // v0.12 차: 있는 모델만(키트 파일이 없으면 v0.11 상자 차). n, 높이, 길이
+    static string lastCar = "";
+    static (string n, float h, float len)[] Cars => new[] { ("tp_car_hatch", 1.5f, 3.6f), ("tp_truck", 2.1f, 4.1f), ("ph_covered_car", 1.41f, 4.4f), ("tp_car_hatch", 1.5f, 3.6f), ("tp_truck", 2.1f, 4.1f) }
+        .Where(c => File.Exists($"{MukWorld.Env}/Korean/{c.Item1}.glb")).DefaultIfEmpty(("kr_st_car_0", 1.45f, 4.6f)).ToArray();
+    static bool Has(string n) => File.Exists($"{MukWorld.Env}/Korean/{(n.Contains('#') ? n.Substring(0, n.IndexOf('#')) : n)}.glb");
+    public static int greenCount;
+    // v0.12 가로수·잡초·생활 소품: 상가 구간마다. 가로수는 연석 쪽(전봇대·횡단보도·신호등 자리 피함), 풀은 연석 틈·건물 밑, 덤불은 골목 틈
+    static void Green()
+    {
+        var rnd = new System.Random(4040); greenCount = 0;
+        foreach (var sg in Urban)
+        {
+            Vector2 a = sg[0], b = sg[1], dir = (b - a).normalized, nrm = new Vector2(-dir.y, dir.x); float L = Vector2.Distance(a, b);
+            float[] cross = { 14f, L * 0.5f, L - 14f };
+            for (int sdI = 0; sdI < 2; sdI++)
+            {
+                int sd = sdI == 0 ? -1 : 1;
+                for (float u = 10f + sdI * 8f; u < L - 6f; u += 16f)
+                {
+                    bool nearPole = false; for (float pu = 8f + sdI * 14f; pu < L; pu += 28f) if (Mathf.Abs(pu - u) < 4f) nearPole = true;
+                    foreach (var c in cross) if (Mathf.Abs(c - u) < 6f) nearPole = true;
+                    if (nearPole || rnd.NextDouble() < 0.25) continue;   // 25%는 잘려 나간 빈 자리
+                    var q = a + dir * u + nrm * sd * (ROAD + 1.3f);
+                    if (Vector2.Distance(q, BaseC) < 90 || !Has("veg_tree_1")) continue;
+                    string tn = rnd.NextDouble() < 0.6 ? "veg_tree_1" : "veg_tree_3";
+                    AddProp("StreetTree", tn, q.x, q.y, (tn == "veg_tree_1" ? 7.9f : 5.4f) * (0.85f + (float)rnd.NextDouble() * 0.3f), new Vector3(0.6f, 0, 0.6f), (float)rnd.NextDouble() * 360, 0.05f, true, H(q.x, q.y) + W_UP - 0.05f); greenCount++;
+                    for (int g = 0; g < 3; g++) { var gq = q + new Vector2((float)rnd.NextDouble() - 0.5f, (float)rnd.NextDouble() - 0.5f) * 1.2f; AddProp("Grass", "veg_grass_" + rnd.Next(3), gq.x, gq.y, 0.5f + (float)rnd.NextDouble() * 0.5f, Vector3.zero, (float)rnd.NextDouble() * 360, 0.02f, false, H(gq.x, gq.y) + W_UP); greenCount++; }
+                }
+                // 연석 틈(차도 쪽)·건물 밑에 잡초 줄
+                for (float u = 4f; u < L - 4f; u += 2.2f)
+                {
+                    if (rnd.NextDouble() < 0.45) { var q = a + dir * (u + (float)rnd.NextDouble()) + nrm * sd * (ROAD - 0.15f - (float)rnd.NextDouble() * 0.3f); AddProp("Grass", "veg_grass_" + rnd.Next(3), q.x, q.y, 0.35f + (float)rnd.NextDouble() * 0.4f, Vector3.zero, (float)rnd.NextDouble() * 360, 0.02f, false, H(q.x, q.y) + A_UP); greenCount++; }
+                    if (rnd.NextDouble() < 0.5) { var q = a + dir * (u + (float)rnd.NextDouble()) + nrm * sd * (WALK - 0.35f); AddProp("Grass", "veg_grass_" + rnd.Next(3), q.x, q.y, 0.5f + (float)rnd.NextDouble() * 0.6f, Vector3.zero, (float)rnd.NextDouble() * 360, 0.02f, false, H(q.x, q.y) + W_UP); greenCount++; }
+                    if (rnd.NextDouble() < 0.06 && Has("ph_fern_02")) { var q = a + dir * u + nrm * sd * (WALK - 0.6f); AddProp("Grass", "ph_fern_02#" + rnd.Next(4), q.x, q.y, 0.6f + (float)rnd.NextDouble() * 0.4f, Vector3.zero, (float)rnd.NextDouble() * 360, 0.02f, false, H(q.x, q.y) + W_UP); greenCount++; }
+                    if (rnd.NextDouble() < 0.05) { var q = a + dir * u + nrm * sd * (WALK - 0.9f); AddProp("Bush", "veg_bush_" + rnd.Next(2), q.x, q.y, 1.0f + (float)rnd.NextDouble() * 0.8f, new Vector3(1.5f, 0, 1.5f), (float)rnd.NextDouble() * 360, 0.05f, false, H(q.x, q.y) + W_UP); greenCount++; }
+                }
+                // 생활 소품: 쓰레기통(건물 앞), 분전함(전봇대 옆), 타이어·휠
+                for (float u = 12f; u < L - 8f; u += 9f)
+                {
+                    double r = rnd.NextDouble(); var q = a + dir * u + nrm * sd * (WALK - 1.2f);
+                    if (r < 0.18 && Has("ph_metal_trash_can")) AddProp("Trash", "ph_metal_trash_can#" + (rnd.NextDouble() < 0.6 ? 4 : 0), q.x, q.y, 0.91f, new Vector3(0.6f, 0, 0.6f), (float)rnd.NextDouble() * 360, 0.02f, true, H(q.x, q.y) + W_UP);
+                    else if (r < 0.28 && Has("ph_old_tyre")) AddProp("Tyre", "ph_old_tyre", q.x, q.y, 0.6f, new Vector3(0.6f, 0, 0.6f), (float)rnd.NextDouble() * 360, 0.02f, false, H(q.x, q.y) + W_UP);
+                    else if (r < 0.34 && Has("ph_utility_box_01")) { var q2 = a + dir * u + nrm * sd * (ROAD + 0.9f); AddProp("UtilBox", "ph_utility_box_01", q2.x, q2.y, 1.12f, new Vector3(0.6f, 0, 0.5f), Mathf.Atan2(-nrm.x * sd, -nrm.y * sd) * Mathf.Rad2Deg, 0.02f, true, H(q2.x, q2.y) + W_UP); }
+                }
+            }
+            // 길 위 맨홀(가운데선 옆)
+            for (float u = 20f; u < L - 10f; u += 37f) { if (!Has("ph_water_manhole_cover")) break; var q = a + dir * u + nrm * 1.6f; AddProp("Manhole", "ph_water_manhole_cover", q.x, q.y, 0.07f, Vector3.zero, (float)rnd.NextDouble() * 360, 0.055f, false, H(q.x, q.y) + A_UP + 0.02f); }
+        }
+        MukSetup.L($"REGION green {greenCount}");
+    }
     static int meshN;
     static void AddMesh(string n, MB b, Vector2 at)
     {
@@ -817,14 +900,16 @@ public static class MukRegion
                 bool walk = rnd.NextDouble() < 0.3; float lat = walk ? 6.4f : 3.0f + (float)rnd.NextDouble() * 0.35f;
                 var q = a + dir * u + nrm * sd * lat; var fd = dir * (rnd.NextDouble() < 0.5 ? 1 : -1);
                 float yaw = Mathf.Atan2(fd.x, fd.y) * Mathf.Rad2Deg + (float)(rnd.NextDouble() * 2 - 1) * (walk ? 55 : 10);
-                AddProp("Car", "kr_st_car_" + rnd.Next(4), q.x, q.y, 1.42f, new Vector3(2f, 0, 4.5f), yaw, 0.02f, true, H(q.x, q.y) + (walk ? W_UP : A_UP)); streetProps++;
+                int ci = rnd.Next(Cars.Length); for (int t = 0; t < 8 && Cars[ci].n == lastCar; t++) ci = rnd.Next(Cars.Length);   // v0.12b: 같은 차가 줄지어 서지 않게
+                var cm = Cars[ci]; lastCar = cm.n;   // v0.12: 상자 같은 차 → Tripo 실사 차·Poly Haven 덮개 씌운 차
+                AddProp("Car", cm.n, q.x, q.y, cm.h, new Vector3(2f, 0, cm.len), yaw, 0.02f, true, H(q.x, q.y) + (walk ? W_UP : A_UP)); streetProps++;
             }
             if (si == 1)   // 항구로 가는 길: 정류장과 멈춘 버스
             {
                 float u = L * 0.32f; var q = a + dir * u + nrm * (ROAD + 2.2f); var f = -nrm;
                 AddProp("BusStop", "kr_st_busstop", q.x, q.y, 3.3f, new Vector3(4.2f, 0, 1.5f), Mathf.Atan2(f.x, f.y) * Mathf.Rad2Deg, 0.02f, true, H(q.x, q.y) + W_UP);
                 var bq = a + dir * (u + 3f) + nrm * 3.05f;
-                AddProp("Bus", "kr_st_bus", bq.x, bq.y, 3.1f, new Vector3(2.7f, 0, 11f), Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg + 4f, 0.02f, true, H(bq.x, bq.y) + A_UP); streetProps += 2;
+                AddProp("Bus", Has("tp_bus") ? "tp_bus" : "kr_st_bus", bq.x, bq.y, 3.1f, new Vector3(2.7f, 0, 11f), Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg + 4f, 0.02f, true, H(bq.x, bq.y) + A_UP); streetProps += 2;
             }
         }
         // v0.11 반사 프로브: 상가 구간을 따라 60m마다(높이 4m), 상자 크기 70×40×70(Spawn). size는 0 — 나무 막기·빈자리 찾기에 끼지 않게
