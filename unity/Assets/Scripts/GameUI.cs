@@ -382,7 +382,7 @@ public class GameUI : MonoBehaviour
         float x = w / 2 - 260, y = 380;
         void Row(string a, string b, int i) { GUI.Label(new Rect(x, y + i * 56, 300, 50), a, St(30, new Color(0.75f, 0.8f, 0.9f))); GUI.Label(new Rect(x + 300, y + i * 56, 260, 50), b, St(30, Color.white, TextAnchor.UpperRight, FontStyle.Bold)); }
         Row("플레이 시간", g.endTime ?? "-", 0); Row("쓰러진 횟수", g.deaths.ToString(), 1); Row("획득한 소재", g.lootN.ToString(), 2);
-        if (Game.WorldAvailable && GUI.Button(new Rect(w / 2 - 270, h - 350, 540, 70), "1부 · 동래 해안으로 (개발 중)", sBtn)) g.GoWorld();
+        if (Game.WorldAvailable && GUI.Button(new Rect(w / 2 - 270, h - 350, 540, 70), "1부 · 동래 해안으로", sBtn)) g.GoWorld();
         if (GUI.Button(new Rect(w / 2 - 270, h - 260, 250, 70), "처음부터", sBtn)) g.Restart();
         if (GUI.Button(new Rect(w / 2 + 20, h - 260, 250, 70), "종료", sBtn)) Application.Quit();
     }

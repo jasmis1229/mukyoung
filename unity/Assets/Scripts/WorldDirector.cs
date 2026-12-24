@@ -27,6 +27,18 @@ public class WorldDirector : Director
     public const int PotionPrice = 40;
     // v0.9d 본체 불가사리(부두)와 기름통
     public Bulgasari boss; public OilDrum[] drums;
+    // v0.9e 그림 장면: 프롤로그→1부 연결 그림(새 게임 시작 전), 보스 뒤 기억 조각(소리), 1부 끝 화면
+    public Texture2D[] linkTex; public Texture2D memorySoundTex, endTex;
+    public static readonly string[] LinkText = {
+        "그 밤으로부터 열흘 뒤, 연도시 지하철.\n개척청 드론이 찍은 흐릿한 영상이 모두의 휴대폰에서 돌고 있었다.\n'각성자도 아닌 누군가가 본체를 쓰러뜨렸다.'",
+        "묵영을 옷 속에 숨긴 채 찾아간 곳은 개척 사무소 운반원 면접장.\n각성자가 아니어도 되는 일. 게다가 이음문을 공짜로 타고 바다 건너 본토까지 갈 수 있다.",
+    };
+    public const string MemoryCaption = "기억 조각 · 소리 — 바다 위로 퍼지던 종소리, 사슬이 끊긴 검은 짐승";
+    public class Slide { public Texture2D tex; public string text; }
+    public Slide[] cut; public int cutIdx, cutMode, cutSerial; public float cutT, cutFade; bool cutEnding; System.Action cutCb;   // cutMode 0 = 넘어가는 그림(8초), 1 = 기억 조각(직접 넘김)
+    public bool InCut => cut != null;
+    public const float SlideT = 8f;
+    public bool endOpen; public string endTime; bool readyPending;
 
     public bool Ready { get; private set; }
     public bool[] gateFound;
@@ -94,15 +106,60 @@ public class WorldDirector : Director
         fade = 1; fadeTarget = 1; ctrl = false; startT = Time.realtimeSinceStartup;
         Objective($"{regionName} · 둘러보기");
         Sfx.Pad(0.2f);
+        // v0.9e: 새 게임이면 프롤로그와 1부를 잇는 그림 두 장을 먼저(그 사이 지형을 불러옴). 이어하기·개발용 시작 단계·순회 봇은 건너뜀
+        if (story != null && !loaded && si < 0 && step == 0 && linkTex != null && linkTex.Length > 0)
+            PlayCut(linkTex.Select((t, k) => new Slide { tex = t, text = LinkText[Mathf.Min(k, LinkText.Length - 1)] }).ToArray(), 0, () => { if (readyPending) { readyPending = false; BeginRegion(); } });
     }
 
-    public override bool ControlEnabled => Ready && !mapOpen && !traveling && !shopOpen && base.ControlEnabled;
-    public override bool FreeLook => !mapOpen && base.FreeLook;
+    // ================= 그림 장면 (v0.9e) =================
+    void PlayCut(Slide[] s, int mode, System.Action cb)
+    {
+        cut = s; cutIdx = 0; cutT = 0; cutFade = 0; cutEnding = false; cutMode = mode; cutCb = cb; cutSerial++; prompt = null;
+        LockCursor(false);
+        Debug.Log($"WORLD_CUT start mode={mode} n={s.Length} tex={string.Join(",", s.Select(x => x.tex ? x.tex.name : "none"))}");
+    }
+    void UpdateCut(float dt)
+    {
+        cutT += dt;
+        if (!cutEnding)
+        {
+            if (GameInput.Pause()) { cutEnding = true; Debug.Log("WORLD_CUT skip"); }
+            else if ((GameInput.Advance() && cutT > 0.6f) || (cutMode == 0 && cutT > SlideT))
+            {
+                cutIdx++; cutT = 0; Sfx.Play("blip", 0.5f);
+                if (cutIdx >= cut.Length) cutEnding = true; else Debug.Log($"WORLD_CUT next {cutIdx}");
+            }
+        }
+        if (cutEnding)
+        {
+            cutFade += dt * 1.5f;
+            if (cutFade >= 1f) { var cb = cutCb; cut = null; cutCb = null; cutFade = 0; Debug.Log("WORLD_CUT end"); cb?.Invoke(); }
+        }
+    }
+    void BeginRegion()
+    {
+        Toast(regionName, "침식 40년 · 개척청 남쪽 최전선", 3.5f);
+        LockCursor(true);
+        if (story != null) StartStep(step, loaded);   // 새 게임이면 첫 대사부터(v0.9a 봇: 새 게임도 '이어하기'로 처리돼 도착 대사가 빠졌음)
+    }
+    void OpenEnd()
+    {
+        endOpen = true; LockCursor(false);
+        int m = (int)playTime; endTime = $"{m / 3600}:{m / 60 % 60:00}:{m % 60:00}";
+        Sfx.Play("loot", 0.6f, 0.8f);
+        Debug.Log($"WORLD_END open time={endTime} deaths={deaths} loot={lootN} money={money}");
+    }
+    public void CloseEnd() { if (!endOpen) return; endOpen = false; LockCursor(true); Tip("1부 끝 · 동래 해안은 계속 돌아다닐 수 있어요 (2부는 개발 중)", 5f); Debug.Log("WORLD_END close"); }
+    public void ToTitle() { Save("title"); Restart(); }
+
+    public override bool ControlEnabled => Ready && !mapOpen && !traveling && !shopOpen && !InCut && !endOpen && base.ControlEnabled;
+    public override bool FreeLook => !mapOpen && !InCut && !endOpen && base.FreeLook;
     public override string PauseHelp => base.PauseHelp + "\nM/Tab 지도 · 지도에서 숫자 키로 이음문 빠른 이동 · 진행은 자동 저장";
 
     void Update()
     {
         float dt = Time.deltaTime;
+        if (InCut) UpdateCut(Time.unscaledDeltaTime);
         if (!Ready)
         {
             var p0 = player.transform.position;
@@ -111,13 +168,13 @@ public class WorldDirector : Director
                 player.Teleport(g + Vector3.up * 0.1f, player.transform.eulerAngles.y); player.enabled = true;
                 Ready = true; ctrl = true; fadeTarget = 0;
                 Debug.Log($"WORLD_READY {(Time.realtimeSinceStartup - startT):F1}s tiles={RegionStreamer.I.InCount}");
-                Toast(regionName, "침식 40년 · 개척청 남쪽 최전선", 3.5f);
-                LockCursor(true);
-                if (story != null) StartStep(step, loaded);   // 새 게임이면 첫 대사부터(v0.9a 봇: 새 게임도 '이어하기'로 처리돼 도착 대사가 빠졌음)
+                if (InCut) readyPending = true; else BeginRegion();   // 연결 그림이 아직이면 끝난 뒤에 시작
             }
             UpdateCommon(dt);
             return;
         }
+        if (InCut) { UpdateCommon(dt); return; }
+        if (endOpen) { if (GameInput.Interact()) CloseEnd(); UpdateCommon(dt); return; }   // 끝 화면: F 또는 버튼(클릭은 버튼과 겹치므로 넘기기로 받지 않음)
         if (shopOpen) { UpdateCommon(dt); UpdateShop(); return; }
         // 지도가 열려 있으면 Esc는 지도를 닫음
         if (mapOpen && (GameInput.Pause() || GameInput.Map())) { CloseMap(); UpdateCommon(dt); return; }
@@ -204,6 +261,7 @@ public class WorldDirector : Director
             Show(s.lines, Next);
             return;
         }
+        if (s.type == "end" && !resume) OpenEnd();
         if (!resume) Save("step");
     }
 
@@ -220,6 +278,15 @@ public class WorldDirector : Director
     void Show(StoryLine[] lines, System.Action cb)
     {
         if (lines == null || lines.Length == 0) { cb(); return; }
+        // v0.9e: 대사 중간의 "#memory" 줄 = 기억 조각 그림을 보여 주고 나머지 대사로
+        int mi = System.Array.FindIndex(lines, l => l.w == "#memory");
+        if (mi >= 0)
+        {
+            var before = lines.Take(mi).ToArray(); var after = lines.Skip(mi + 1).ToArray();
+            System.Action mem = () => { if (memorySoundTex) PlayCut(new[] { new Slide { tex = memorySoundTex, text = MemoryCaption } }, 1, () => Show(after, cb)); else Show(after, cb); };
+            if (before.Length > 0) Say(before.Select(l => L(l.w == "{name}" ? PlayerName : l.w, l.t)).ToArray(), mem); else mem();
+            return;
+        }
         Say(lines.Select(l => L(l.w == "{name}" ? PlayerName : l.w, l.t)).ToArray(), cb);
     }
 

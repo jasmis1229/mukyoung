@@ -21,11 +21,19 @@ public class Player : MonoBehaviour
     float inv, dodge, dcd, dash, cast, hurtT, stepT;
     Vector3 dodgeDir, dashDir, kb;
     readonly System.Collections.Generic.HashSet<Foe> dashHit = new System.Collections.Generic.HashSet<Foe>();
-    class Atk { public int i; public float t, dur, hitT; public bool hit, queued; }
+    class Atk { public int i, hn; public float t, dur, hitT; public float[] hits; public bool hit, queued; }
     Atk atk;
-    // 3연격: 피해, 넉백, 길이, 맞는 시점, 클립 안의 타격 위치(정규화)
+    // 예전 3연격(동작 클립이 없을 때): 피해, 넉백, 길이, 맞는 시점, 클립 안의 타격 위치(정규화)
     static readonly float[] DMG = { 18, 18, 32 }, KB = { 5, 5, 9 }, DUR = { 0.5f, 0.55f, 0.8f }, HIT = { 0.22f, 0.26f, 0.4f }, IMP = { 0.42f, 0.42f, 0.46f };
-    static readonly string[] ST = { "A1", "A2", "A3" };
+    static readonly string[] ST = { "A1", "A2", "A3", "A4" };
+    // v0.9f 빙의체 4연격(Mixamo 동작): 잽 → 뒷손 훅 → 돌려차기 → 회오리차기(돌면서 3번).
+    // 타격 순간은 Blender로 잰 값(손·발이 몸에서 가장 멀리 뻗는 프레임): 잽 0.57초, 훅 0.40초, 돌려차기 0.83초 → 클립 시작 위치(CLIP0)와 속도(CSPD)로 HIT에 맞춤
+    static readonly float[] MDMG = { 14, 16, 26, 13 }, MKB = { 3, 4, 8, 9 }, MDUR = { 0.45f, 0.5f, 0.76f, 1.25f }, MHIT = { 0.18f, 0.23f, 0.3f, 0.3f };
+    static readonly float[] CLIP0 = { 0.33f, 0.1f, 0.35f, 0f }, CSPD = { 1.35f, 1.3f, 1.6f, 1.4f }, LUNGE = { 2.5f, 2.5f, 3.2f, 3.5f };
+    static readonly float[][] MULTI = { null, null, null, new[] { 0.3f, 0.62f, 0.94f } };
+    static readonly HumanBodyBones[] LIMB = { HumanBodyBones.LeftHand, HumanBodyBones.RightHand, HumanBodyBones.RightFoot, HumanBodyBones.LeftFoot };
+    bool MxCombo => Possessed && Has(possModel, "A4");
+    int MaxAtk => MxCombo ? 3 : 2;
 
     Animator Anim => Possessed ? possModel : normalModel;
     Quaternion baseRotN = Quaternion.identity, baseRotP = Quaternion.identity;
@@ -188,7 +196,7 @@ public class Player : MonoBehaviour
     void TryAttack()
     {
         if (dash > 0 || dodge > 0 || cast > 0) return;
-        if (atk != null) { if (Possessed && atk.i < 2 && atk.t > atk.dur * 0.35f) atk.queued = true; return; }
+        if (atk != null) { if (Possessed && atk.i < MaxAtk && atk.t > atk.dur * 0.3f) atk.queued = true; return; }
         StartAtk(0);
     }
 
@@ -201,10 +209,17 @@ public class Player : MonoBehaviour
     void StartAtk(int i)
     {
         FaceNearest(4.8f);
-        if (Possessed) atk = new Atk { i = i, dur = DUR[i], hitT = HIT[i] };
-        else atk = new Atk { i = 0, dur = 0.55f, hitT = 0.25f };
         AttackCount++;
         var a = Anim;
+        if (MxCombo)
+        {
+            atk = new Atk { i = i, dur = MDUR[i], hitT = MHIT[i], hits = MULTI[i] ?? new[] { MHIT[i] } };
+            a.SetFloat("ASpd", CSPD[i]); a.CrossFadeInFixedTime(ST[i], i == 3 ? 0.1f : 0.07f, 0, CLIP0[i]);
+            Sfx.Play(i >= 2 ? "swing_heavy" : "swing", i == 3 ? 0.85f : 0.7f, i == 0 ? 1.15f : 1f);
+            return;
+        }
+        if (Possessed) atk = new Atk { i = i, dur = DUR[i], hitT = HIT[i], hits = new[] { HIT[i] } };
+        else atk = new Atk { i = 0, dur = 0.55f, hitT = 0.25f, hits = new[] { 0.25f } };
         string st = Possessed ? ST[i] : "Punch";
         float len = ClipLen(a, st); float imp = Possessed ? IMP[i] : 0.35f;
         a.SetFloat("ASpd", len > 0 ? Mathf.Clamp(len * imp / atk.hitT, 0.5f, 4f) : 1.5f);
@@ -228,11 +243,26 @@ public class Player : MonoBehaviour
     void UpdateAttack(float dt, ref Vector3 move)
     {
         atk.t += dt;
-        if (!atk.hit && atk.t >= atk.hitT)
+        bool mx = MxCombo;
+        if (mx)
         {
-            atk.hit = true;
-            float rng = Possessed ? 2.7f : 1.6f;
-            float dmg = Possessed ? DMG[atk.i] : 1, k = Possessed ? KB[atk.i] : 1.2f;
+            // 들어가며 치기: 타격 순간까지 앞으로 조금 밀고(회오리차기는 끝까지), 치는 팔·다리에 청록 궤적
+            if (atk.t < atk.hitT || atk.i == 3) move += transform.forward * LUNGE[atk.i] * (atk.i == 3 ? 1f : 1.4f);
+            var limb = possModel ? possModel.GetBoneTransform(LIMB[atk.i]) : null;
+            bool active = atk.i == 3 ? atk.t > 0.15f && atk.t < 1.05f : atk.t > atk.hitT - 0.09f && atk.t < atk.hitT + 0.06f;
+            if (limb && active)
+            {
+                var lp = limb.position;
+                FX.Emit(lp, Vector3.zero, 0.22f, FX.Teal, 0.16f);
+                FX.Emit(lp + Random.insideUnitSphere * 0.08f, Random.insideUnitSphere * 0.4f, 0.4f, FX.Ink, 0.22f, false);
+            }
+        }
+        while (atk.hn < atk.hits.Length && atk.t >= atk.hits[atk.hn])
+        {
+            atk.hn++; atk.hit = true;
+            int i = atk.i; bool spin = mx && i == 3;
+            float rng = Possessed ? (spin ? 3.0f : 2.7f) : 1.6f;
+            float dmg = Possessed ? (mx ? MDMG[i] : DMG[i]) : 1, k = Possessed ? (mx ? MKB[i] * (spin && atk.hn < atk.hits.Length ? 0.3f : 1f) : KB[i]) : 1.2f;
             bool any = false;
             foreach (var f in Foe.All.ToArray())
             {
@@ -240,8 +270,10 @@ public class Player : MonoBehaviour
                 var v = Foe.Flat(f.Pos - transform.position); float dd = v.magnitude - f.radius;
                 if (dd > rng) continue;
                 float ang = Vector3.Angle(transform.forward, v);
-                if (ang < 78f || dd < 0.9f) { f.Hit(dmg, transform.position, k); any = true; }
+                if (spin || ang < 78f || dd < 0.9f) { f.Hit(dmg, transform.position, k); any = true; }
             }
+            if (any && mx && i >= 2) { StartCoroutine(HitStop(i == 3 && atk.hn == atk.hits.Length ? 0.09f : 0.05f)); FX.Shake(i == 3 ? 0.22f : 0.15f); }
+            if (spin) { FX.Ring(transform.position, FX.Teal, 3.5f, 0.35f); Sfx.Play("swing", 0.5f, 0.8f + 0.1f * atk.hn); }
             if (Possessed)
             {
                 var fp = transform.position + transform.forward * 1.5f + Vector3.up * 1.1f;
@@ -249,11 +281,11 @@ public class Player : MonoBehaviour
                 for (int s = 0; s < 6; s++) FX.Emit(transform.position + Vector3.up * 1.1f + Quaternion.Euler(0, -60 + s * 24, 0) * transform.forward * 1.6f, Vector3.zero, 0.25f, FX.Teal, 0.12f);
             }
             if (!any && !Possessed) Sfx.Play("swing", 0.3f, 0.7f);
-            move += transform.forward * 3f;
+            if (!mx) move += transform.forward * 3f;
         }
         if (atk.t >= atk.dur)
         {
-            if (atk.queued && atk.i < 2) StartAtk(atk.i + 1);
+            if (atk.queued && atk.i < MaxAtk) StartAtk(atk.i + 1);
             else { atk = null; Anim.CrossFadeInFixedTime("Locomotion", 0.15f); }
         }
     }
@@ -293,6 +325,15 @@ public class Player : MonoBehaviour
     // R 게이지 기술 '묵영파(墨影波)' (v0.7e): 본모습 소환 대신 광선. 짧은 클로즈업 → 충전 → 발사.
     // 시간은 느리게(0.05배) 흘리고 연출은 실제 시간으로 진행 → 적은 거의 멈춰 있음(원신 원소폭발 클로즈업과 같은 방식)
     public int UltStage { get; private set; }     // 0 없음, 1 클로즈업·충전, 2 발사, 3 끝나는 중 (자동 플레이 스크린샷용)
+    // v0.9f 묵직한 타격에 아주 짧은 멈춤(히트스톱). 필살기·일시정지 중엔 건드리지 않음
+    System.Collections.IEnumerator HitStop(float t)
+    {
+        if (UltStage != 0 || Director.Paused || Time.timeScale < 0.99f) yield break;
+        FX.Slow(0.06f);
+        yield return new WaitForSecondsRealtime(t);
+        if (UltStage == 0 && !Director.Paused && Time.timeScale < 0.99f) FX.Slow(1f);
+    }
+
     public const string UltName = "묵영파";
     public float ultNameT;                        // 화면 이름 표시 시간
     void SkillR()
@@ -306,12 +347,14 @@ public class Player : MonoBehaviour
     {
         var an = Anim; var aim = an ? an.GetComponent<ArmAim>() : null;
         // v0.7f: 전용 발사 동작(Blender 제작 'beam' 클립: 0~1.2초 충전, 1.33초 발사, 2.8초까지 유지, 3.2초 복귀)이 있으면 그것을, 없으면 예전 IK 자세
-        bool clip = Has(an, "Beam");
+        bool mxUlt = Has(an, "Ult2");   // v0.9f: Mixamo 양손 기 모으기→내뿜기(0~1.5초 끌어모음, 1.83초 양팔 뻗음)
+        bool clip = mxUlt || Has(an, "Beam");
         FaceNearest(22f);
         Vector3 fwd = transform.forward, right = transform.right;
         var prevMode = an.updateMode; an.updateMode = AnimatorUpdateMode.UnscaledTime;
         an.SetFloat("Speed", 0);
-        if (clip) { an.SetFloat("ASpd", 1f); an.CrossFadeInFixedTime("Beam", 0.12f, 0, 0f); } else an.CrossFadeInFixedTime("Locomotion", 0.1f);
+        if (mxUlt) { an.SetFloat("ASpd", 1.83f / 1.3f); an.CrossFadeInFixedTime("Ult2", 0.1f, 0, 0f); }   // 충전 1.3초 끝에 양팔이 뻗도록
+        else if (clip) { an.SetFloat("ASpd", 1f); an.CrossFadeInFixedTime("Beam", 0.12f, 0, 0f); } else an.CrossFadeInFixedTime("Locomotion", 0.1f);
         var ph0 = Director.I ? Director.I.SceneEpoch : 0;
         if (Director.I) Director.I.Letterbox(true);
         FX.Slow(0.05f);
@@ -428,6 +471,8 @@ public class Player : MonoBehaviour
         }
         FX.Slow(1f); an.updateMode = prevMode;
         UltStage = 2;
+        if (mxUlt) an.SetFloat("ASpd", 0.25f);   // 광선 내내 팔을 뻗은 채로(뻗은 구간 0.4초를 1.5초로 늘림)
+        bool mxBack = false;
         AudioSource beamSnd = null;
         if (ultSfx) { Sfx.Play("ult_fire", 1f); Sfx.Play("big", 0.45f, 0.9f); beamSnd = Sfx.LoopAt("ult_beam", 0.5f); if (beamSnd) Object.Destroy(beamSnd, 2.6f); }   // 도중에 끊겨도 소리가 남지 않게 안전 삭제
         else { Sfx.Play("big", 1f, 0.9f); Sfx.Play("skill_e", 0.8f, 0.6f); }
@@ -457,6 +502,7 @@ public class Player : MonoBehaviour
             light.transform.position = o; light.intensity = 14 * w;
             mid.transform.position = o + fwd * len * 0.5f; mid.intensity = 6 * w;
             if (t > DUR) foreach (var m in new[] { mCore, mOuter }) m.SetFloat("_Cut", (t - DUR) / 0.35f);
+            if (mxUlt && !mxBack && t > DUR) { mxBack = true; an.SetFloat("ASpd", 1.6f); }
             if (beamSnd) { beamSnd.volume = 0.5f * Mathf.Clamp01(w); beamSnd.pitch = 1f + 0.03f * Mathf.Sin(t * 13); }
             // 불꽃·먼지
             if (w > 0.3f)

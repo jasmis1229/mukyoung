@@ -253,6 +253,11 @@ public static class MukRegion
         wd.crabTemplate = crabT; wd.wispTemplate = wispT;
         Npcs(wd);   // v0.9c 하린·접수원·상인
         BossArena(wd);   // v0.9d 부두 불가사리·기름통
+        // v0.9e 그림 장면: 연결 그림 2장(지하철 소문·운반원 면접), 기억 조각(소리), 1부 끝 화면 — Tripo Studio 이미지(Nano Banana), 아트 바이블 그림체
+        wd.linkTex = new[] { "link_1", "link_2" }.Select(n => AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/UI/{n}.png")).Where(t => t).ToArray();
+        wd.memorySoundTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/UI/memory_sound.png");
+        wd.endTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/UI/part1_end.png");
+        MukSetup.L($"REGION cut tex link={wd.linkTex.Length} memory={wd.memorySoundTex != null} end={wd.endTex != null}");
         wd.packNames = Packs.Select(k => k.name).ToArray(); wd.packKind = Packs.Select(k => k.kind).ToArray(); wd.packCount = Packs.Select(k => k.n).ToArray();
         wd.packStory = Packs.Select(k => k.name.StartsWith("st_")).ToArray();
         wd.packPos = Packs.Select(k => { var f = FreeSpot(k.p, 7f); return new Vector3(f.x, H(f.x, f.y), f.y); }).ToArray();   // 물체(창고·컨테이너) 위에 생기지 않게 빈자리로

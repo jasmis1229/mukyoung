@@ -37,6 +37,7 @@ public static class MukSetup
         foreach (var n in new[] { "Harin", "Clerk", "Merchant" }) if (File.Exists($"{Root}/{n}/{n}.fbx")) SetupModel(n, true);   // v0.9c 동료·거점 NPC(Tripo, Mixamo 뼈대)
         if (File.Exists($"{Root}/HeroFull/HeroFull.fbx")) SetupModel("HeroFull", true);   // 바인드 자세로 다시 내보낸 주인공(리타겟용)
         foreach (var n in new[] { "UAL1", "UAL2" }) if (File.Exists($"{Root}/{n}/{n}.fbx")) SetupModel(n, true);
+        foreach (var n in MxNames) if (File.Exists($"{Root}/{n}/{n}.fbx")) SetupModel(n, true);   // v0.9f Mixamo 동작(뼈대만, 애니메이션 전용)
         if (File.Exists($"{Root}/PossBeam/PossBeam.fbx")) SetupModel("PossBeam", true);   // v0.7f 묵영파 발사 동작(Blender에서 직접 만든 것, 애니메이션 전용)   // Quaternius 범용 애니메이션(CC0)
         foreach (var n in new[] { "Wolf", "MukSmall" }) SetupModel(n, false);
         if (File.Exists($"{Root}/Bulgasari/Bulgasari.fbx")) SetupModel("Bulgasari", false);   // v0.9d 본체(Tripo 4족)
@@ -217,7 +218,7 @@ public static class MukSetup
         if (humanoid) EnforceTPose(n, path, mi);
         var avatar = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Avatar>().FirstOrDefault();
         L($"model {n} clips=[{string.Join(",", Clips(n).Select(c => c.name))}] avatar={(avatar ? (avatar.isHuman ? "human" : "generic") : "none")} valid={(avatar && avatar.isValid)}");
-        if (n.StartsWith("UAL") || n == "PossBeam") return;   // 애니메이션 전용
+        if (n.StartsWith("UAL") || n == "PossBeam" || n.StartsWith("Mx")) return;   // 애니메이션 전용
         MakeMat(n);
         if (n == "Hero" || n == "HeroFull") MakeHeadMat(n);
         if (n == "PossFull")   // 해태 가면 머리: 몸과 같은 밝기 + 청록 림(눈·문양이 살짝 빛나게)
@@ -370,6 +371,16 @@ public static class MukSetup
             if (c) { L($"ual {clip} <- {n}:{c.name} {c.length:F2}s"); return c; }
         }
         L($"ual {clip} missing"); return null;
+    }
+
+    public static readonly string[] MxNames = { "MxJab", "MxHook", "MxKick", "MxSpin", "MxUlt" };
+    // v0.9f Mixamo 동작 하나(파일마다 클립 1개). 아바타가 휴머노이드로 안 잡혔으면 null → 예전 클립
+    public static AnimationClip Mx(string n)
+    {
+        string path = $"{Root}/{n}/{n}.fbx";
+        var av = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Avatar>().FirstOrDefault();
+        if (!av || !av.isHuman || !av.isValid) { L($"mx {n} missing/not human"); return null; }
+        var c = Clips(n).FirstOrDefault(); L($"mx {n} <- {(c ? c.name + " " + c.length.ToString("F2") + "s" : "none")}"); return c;
     }
 
     public static AnimationClip Find(string n, string word) =>

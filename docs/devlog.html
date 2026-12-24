@@ -205,8 +205,31 @@
 <p><b>결과</b> — 처음부터 1부 끝까지 의뢰 봇 11분 24초, 쓰러짐 0(보스전 약 2분 40초, 먹기 2번·녹음 2번). 프롤로그 봇 1분 55초, 맵 순회 19지점 쓰러짐 0.</p>
 </div>
 
-<h2><span class="k">NEXT</span>다음에 할 것</h2>
-<ul class="clean"><li>v0.9e: 기억 조각 장면, 프롤로그→1부 연결 그림, 1부 끝 화면</li><li>카메라가 벽·컨테이너에 붙으면 안으로 파고드는 문제</li><li>맵: 높은 산 바위 변화·폭포 같은 랜드마크, 낮밤</li><li>머리카락·갈기 흔들림(스프링 본)</li></ul>
+<div class="ver"><div class="date">12/24 오전</div><h3>v0.9e — 이야기 잇기: 연결 그림·기억 조각·1부 끝 화면</h3>
+<div class="grid g3"><figure class=""><img loading="lazy" src="img/v09e_link.jpg" alt="연결 그림"><figcaption>새 1부 시작 전 연결 그림 2장 — 지하철에 퍼진 드론 영상, 운반원 면접</figcaption></figure><figure class=""><img loading="lazy" src="img/v09e_memory.jpg" alt="기억 조각"><figcaption>불가사리를 잠재운 뒤 기억 조각 '소리' — 바다 위의 종, 사슬 끊긴 검은 짐승</figcaption></figure><figure class=""><img loading="lazy" src="img/v09e_end.jpg" alt="1부 끝"><figcaption>1부 끝 화면 — 기록, 계속 탐험·타이틀·종료</figcaption></figure></div>
+<p>프롤로그 엔딩 → 1부 → 끝 화면이 한 번에 이어지게. 그림 4장은 Tripo 이미지 생성(Nano Banana)에 기존 그림체 그림을 참고로 넣어 만들었고, 대사 JSON에 <code>#memory</code> 줄을 넣으면 그 자리에서 기억 조각 그림이 뜨게 했어요. 하린이 깨어나 "방금, 검은 거. 뭐였어요?"를 묻고 끝나요.</p>
+<table><tr><th>문제</th><th>고친 것</th></tr>
+<tr><td>내려받은 그림 3장이 이름만 .png인 WebP</td><td>파일 머리 바이트로 확인 → PNG로 다시 저장(Unity는 WebP를 못 읽음)</td></tr>
+<tr><td>자막이 낱말 중간에서 줄바꿈</td><td>문장마다 줄을 직접 나눔</td></tr>
+<tr><td>끝 화면 왼쪽 어둡게 한 띠에 세로 줄무늬</td><td>띠 24장 대신 그라데이션 텍스처 한 장</td></tr>
+<tr><td>끝난 뒤에도 하린이 부두에 쓰러져 있음</td><td>끝 단계에서 기지로 돌아감</td></tr>
+<tr><td>데스크톱 앱이 재시작되자 1부 봇이 보스전 도중 꺼짐</td><td>오래 걸리는 검사는 앱과 무관한 프로세스로 띄움</td></tr></table>
+<p><b>결과</b> — 새 게임 처음부터 1부 끝까지 의뢰 봇 10분 28초, 쓰러짐 0(연결 그림 2장·기억 조각·끝 화면 통과, 상점 검사 포함). 프롤로그 봇 1분 53초, 월드 순회 19구간 쓰러짐 0.</p>
 </div>
-<footer>묵영(墨影) 개발 기록 · 만들어 보고 있는 중인 개인 프로젝트예요 · 최종 갱신 <!--UPDATED-->2026-12-20 · <a href="https://github.com/jasmis1229/mukyoung">저장소</a></footer>
+
+<div class="ver"><div class="date">12/24 낮</div><h3>v0.9f — 빙의체 4연격과 묵영파 동작 (Mixamo)</h3>
+<div class="grid g2"><figure class=""><img loading="lazy" src="img/v09f_moves.jpg" alt="동작 시트"><figcaption>위에서부터 잽·훅·돌려차기·회오리차기·묵영파 — 빙의체에 입혀 시간별로 찍은 것</figcaption></figure><figure class=""><img loading="lazy" src="img/v09f_fight.jpg" alt="전투"><figcaption>해변 재들개 전투 — 치는 팔·다리에 청록 궤적</figcaption></figure></div>
+<p>사용자 피드백: "공격 동작이 너무 단순하고, 묵영파 할 때 동작이 없다." 실제로 공격은 내려찍기 두 번(좌우 반전)과 앞차기뿐이었고, 묵영파는 직접 키를 잡은 팔 뻗기라 거의 서 있는 것처럼 보였어요. Mixamo에서 동작 5개를 골라 바꿨어요.</p>
+<table><tr><th>항목</th><th>내용</th></tr>
+<tr><td>4연격</td><td>잽 → 뒷손 훅 → 돌려차기 → 회오리차기(돌면서 3번, 주변 전부). 들어가며 치기, 돌려차기·마지막 타격에 아주 짧은 멈춤(히트스톱)과 흔들림</td></tr>
+<tr><td>타격 순간</td><td>짐작하지 않고 Blender로 손·발이 몸에서 가장 멀리 뻗는 프레임을 잼(잽 0.57초, 훅 0.40초, 돌려차기 0.83초) → 클립 시작 위치와 속도로 판정 시점에 맞춤</td></tr>
+<tr><td>묵영파</td><td>양손으로 기를 끌어모았다가 내뿜는 동작. 충전 1.3초 끝에 양팔이 뻗고, 광선 1.5초 동안은 재생을 늦춰 뻗은 자세를 유지</td></tr>
+<tr><td>라이선스</td><td>Mixamo 원본 파일은 따로 배포하면 안 됨 → 공개 저장소에서 빼고(.gitignore) 게임 빌드에만 포함</td></tr></table>
+<p><b>결과</b> — 새 연격으로 1부 의뢰 봇 처음→끝 11분, 쓰러짐 0(불가사리전 묵영파 4번·기억 조각·끝 화면 통과). 프롤로그 봇 1분 53초·쓰러짐 0(오니전 묵영파 3번). 편집기에서 빙의체에 동작을 입혀 찍은 시트로 팔다리 꼬임이 없는지 확인.</p>
+</div>
+
+<h2><span class="k">NEXT</span>다음에 할 것</h2>
+<ul class="clean"><li>사람이 직접 해 본 피드백: 새 연격·묵영파 손맛</li><li>도깨비불 구간이 봇 기준 3분 넘게 걸림 — 원거리 적 쫓기·빈도 조정</li><li>카메라가 컨테이너에 붙으면 속으로 파고드는 문제</li><li>빙의 전 주인공 주먹 동작, 2부 준비</li></ul>
+</div>
+<footer>묵영(墨影) 개발 기록 · 만들어 보고 있는 중인 개인 프로젝트예요 · 최종 갱신 <!--UPDATED-->2026-12-24 · <a href="https://github.com/jasmis1229/mukyoung">저장소</a></footer>
 </body></html>

@@ -82,9 +82,11 @@ public static class MukWorld
             ("Dodge", MukSetup.Ual("Roll"), false), ("Hit", MukSetup.Ual("Hit_Chest"), false), ("Die", MukSetup.Ual("Death01"), false),
             ("Talk", MukSetup.Ual("Idle_Talking_Loop"), false));
         var possCtrl = MukSetup.MakeController("PossBody", "Locomotion", MukSetup.Find("PossBody", "idle"), U("Walk_Loop", MukSetup.Find("PossBody", "swagger")), U("Sprint_Loop", MukSetup.Find("Hero", "run")),
-            ("A1", MukSetup.Find("PossBody", "chop"), false), ("A2", MukSetup.Find("PossBody", "chop"), true), ("A3", MukSetup.Find("PossBody", "kick"), false), ("Cast", MukSetup.Find("PossBody", "angry"), false),
+            // v0.9f: 4연격·묵영파는 Mixamo 동작(애니메이션 전용 FBX, Characters/Mx*). 없으면 예전 내려찍기·앞차기
+            ("A1", MukSetup.Mx("MxJab") ?? MukSetup.Find("PossBody", "chop"), false), ("A2", MukSetup.Mx("MxHook") ?? MukSetup.Find("PossBody", "chop"), MukSetup.Mx("MxHook") == null),
+            ("A3", MukSetup.Mx("MxKick") ?? MukSetup.Find("PossBody", "kick"), false), ("A4", MukSetup.Mx("MxSpin"), false), ("Cast", MukSetup.Find("PossBody", "angry"), false),
             ("Dodge", MukSetup.Ual("Roll"), false), ("Hit", MukSetup.Ual("Hit_Chest"), false), ("Die", MukSetup.Ual("Death01"), false),
-            ("Beam", MukSetup.Clips("PossBeam").FirstOrDefault(), false));   // Blender에서 내보내면 클립 이름이 "Scene"이라 첫 클립을 씀
+            ("Beam", MukSetup.Clips("PossBeam").FirstOrDefault(), false), ("Ult2", MukSetup.Mx("MxUlt"), false));   // Blender에서 내보내면 클립 이름이 "Scene"이라 첫 클립을 씀
         var oniCtrl = MukSetup.MakeController("Oni", "Loco", MukSetup.Find("Oni", "idle"), MukSetup.Find("Oni", "swagger"), MukSetup.Find("Hero", "run"),
             ("Slam", MukSetup.Find("Oni", "chop"), false), ("Kick", MukSetup.Find("Oni", "kick"), false), ("Roar", MukSetup.Find("Oni", "angry"), false));
         var wolfCtrl = MukSetup.SingleClip("Wolf", MukSetup.Find("Wolf", "walk"));

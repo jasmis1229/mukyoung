@@ -8,6 +8,7 @@ using UnityEngine;
 // 빠른 이동은 지도(M)를 열고 숫자 키. 단계가 바뀔 때·대사가 처음 뜰 때·지도를 열 때 촬영.
 public class StoryBot : MonoBehaviour
 {
+    int cutKey = -1; float cutWait;
     bool on, shopTest, shopDone; string dir = "."; int quitAt = -1;
     readonly List<string> log = new List<string>();
     float total, advT, stuckT, legT, statT, frames, frameSum, worst; int shotN, lastStep = -99, talkShotStep = -99; bool mapShot, busy;
@@ -78,6 +79,14 @@ public class StoryBot : MonoBehaviour
         frames++; frameSum += dt; worst = Mathf.Max(worst, dt);
         var w = WorldDirector.WI; var p = Player.I;
         if (total > 900) { Log("SB_TIMEOUT"); Application.Quit(); return; }
+        // v0.9e 그림 장면(연결 그림·기억 조각): 장마다 한 번 찍고 2초 뒤 넘김(키 입력과 같은 경로)
+        if (w && !busy && w.InCut && w.cutIdx < w.cut.Length)
+        {
+            Stop(); int key = w.cutSerial * 100 + w.cutIdx;
+            if (key != cutKey) { cutKey = key; cutWait = 0; Log($"SB_CUT serial={w.cutSerial} mode={w.cutMode} {w.cutIdx + 1}/{w.cut.Length}"); StartCoroutine(ShotAfter($"cut{w.cutSerial}_{w.cutIdx}", 1.6f)); return; }
+            cutWait += dt; if (cutWait > 2.2f) { cutWait = 0; GameInput.oAdvance = true; }
+            return;
+        }
         if (!w || !p || !w.Ready || busy) return;
         var s = w.Cur; if (s == null) { Log("SB_NOSTORY"); Application.Quit(); enabled = false; return; }
 
@@ -275,8 +284,14 @@ public class StoryBot : MonoBehaviour
     IEnumerator ShotAfter(string n, float t) { busy = true; Stop(); yield return new WaitForSecondsRealtime(t); Shot(n); yield return new WaitForSecondsRealtime(0.3f); busy = false; }
     IEnumerator EndShots()
     {
-        busy = true; Stop(); yield return new WaitForSecondsRealtime(1f); Shot("end");
-        var w = WorldDirector.WI;
+        busy = true; Stop(); var w = WorldDirector.WI;
+        // v0.9e 1부 끝 화면: 찍고 F로 닫은 뒤 자유 탐험 화면도 찍음
+        float t0 = total; while (!w.endOpen && total - t0 < 5f) yield return null;
+        yield return new WaitForSecondsRealtime(1.2f); Shot("end_screen");
+        Log($"SB_ENDSCREEN open={w.endOpen} time={w.endTime}");
+        GameInput.PressF(); yield return new WaitForSecondsRealtime(1.5f);
+        Log($"SB_ENDSCREEN closed={!w.endOpen} ctrl={w.ControlEnabled}");
+        Shot("end");
         Log($"SB_DONE step={w.step} time={total:F0}s deaths={w.deaths} gates={string.Join(",", w.gateFound)}");
         yield return new WaitForSecondsRealtime(1.5f); Application.Quit();
     }

@@ -11,3 +11,6 @@ unity/*.sln
 unity/.vs/
 *.tmp
 Thumbs.db
+# Mixamo 원본 동작(원본 파일 배포 금지) — 게임 빌드에만 포함
+unity/Assets/Characters/Mx*/
+unity/Assets/Characters/Mx*.meta
