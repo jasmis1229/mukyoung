@@ -321,7 +321,7 @@ public static class MukRegion
         foreach (var e in new[] { new Vector2(-258, -406), new Vector2(-222, -406) })
         {
             float g0 = H(e.x, e.y);
-            for (int s2 = 0; s2 < 2; s2++) { var cg = MukWorld.Prop(cn[ci++ % 3], new Vector3(e.x, g0 + s2 * 2.6f, e.y), 2.6f, 0f, arena.transform, true); if (cg) cg.name = "EatContainer"; }
+            for (int s2 = 0; s2 < 2; s2++) { var cg = MukWorld.Prop(cn[ci++ % 3], new Vector3(e.x, g0 + s2 * 2.6f, e.y), 2.6f, 0f, arena.transform, true, 999f); if (cg) cg.name = "EatContainer"; }
             eats.Add(new Vector3(e.x, g0, e.y - 4f));
         }
         // 기름통: 먹이 컨테이너마다 곁에 2개(먹는 보스에게 7.5m+몸 반경 안), 가운데 2개. 첫 배치는 컨테이너에서 10m 넘게 떨어져 전체 검사에서 한 번도 못 씀

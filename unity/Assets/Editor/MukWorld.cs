@@ -585,7 +585,9 @@ public static class MukWorld
         {
             b = MukSetup.Bounds(go);
             var col = new GameObject(name + "_Col"); col.transform.SetParent(go.transform.parent, false); col.transform.position = b.center;
-            var bx = col.AddComponent<BoxCollider>(); bx.size = new Vector3(Mathf.Min(b.size.x, colMax), b.size.y, Mathf.Min(b.size.z, colMax)) * 0.85f;
+            // 둥근 소품은 85%로(걸리지 않게). v0.9g: 상자 모양(컨테이너)은 85%면 끝이 0.9m씩 비어 카메라·몸이 속으로 들어갔음 → 거의 꽉 채움
+            bool boxy = name.StartsWith("kr_cont");
+            var bx = col.AddComponent<BoxCollider>(); bx.size = Vector3.Scale(new Vector3(Mathf.Min(b.size.x, colMax), b.size.y, Mathf.Min(b.size.z, colMax)), boxy ? new Vector3(0.98f, 1f, 0.98f) : Vector3.one * 0.85f);
         }
         return go;
     }

@@ -19,8 +19,11 @@ public class StoryBot : MonoBehaviour
 
     // 길 그래프: 순회 경로(차례로 이어진 마디) + 순회에 없던 지름길(전진기지 남문 ↔ 항구 동쪽)
     // 막사 줄(z 2~18) 사이 틈 x=-115로 빠져 남문(-120,-40)으로(첫 판: x=-120 직선이 막사에 막힘)
-    static readonly (string name, Vector2 p)[] Extra = { ("base_s_top", new Vector2(-115, 24)), ("base_s_in", new Vector2(-115, -5)), ("base_s_out", new Vector2(-118, -70)) };
-    static readonly (string a, string b)[] ExtraLinks = { ("base", "base_s_top"), ("home", "base_s_top"), ("base_s_top", "base_s_in"), ("base_s_in", "base_s_out"), ("base_s_out", "port_e") };
+    // v0.9g: 기지 서문 → 흙길 → 산복도로 마을(하린이 안내하는 길). 없어서 항구에서 서쪽으로 1km를 돌아갔음
+    static readonly (string name, Vector2 p)[] Extra = { ("base_s_top", new Vector2(-115, 24)), ("base_s_in", new Vector2(-115, -5)), ("base_s_out", new Vector2(-118, -70)),
+        ("base_w_in", new Vector2(-175, 40)), ("base_w_out", new Vector2(-215, 42)), ("road_w1", new Vector2(-330, 90)), ("road_w2", new Vector2(-430, 150)) };
+    static readonly (string a, string b)[] ExtraLinks = { ("base", "base_s_top"), ("home", "base_s_top"), ("base_s_top", "base_s_in"), ("base_s_in", "base_s_out"), ("base_s_out", "port_e"),
+        ("home", "base_w_in"), ("base_w_in", "base_w_out"), ("base_w_out", "road_w1"), ("road_w1", "road_w2"), ("road_w2", "village_mid") };
     List<Vector3> nodes; List<string> names; List<List<int>> adj;
     void Graph(WorldDirector w)
     {
@@ -132,7 +135,7 @@ public class StoryBot : MonoBehaviour
         if (routeStep != w.step)
         {
             routeStep = w.step; travelTo = -1;
-            float direct = Flat(tgt - pos).magnitude, best = direct - 300f;
+            float direct = Flat(tgt - pos).magnitude, best = direct - 250f;   // v0.9g 300 → 250(항구→마을에서 기지 이음문을 안 썼음)
             for (int i = 0; i < w.gatePoints.Length; i++) if (w.gateFound[i]) { float d0 = Flat(tgt - w.gatePoints[i]).magnitude; if (d0 < best) { best = d0; travelTo = i; } }
             if (travelTo >= 0) Log($"SB_FASTTRAVEL → {w.gateNames[travelTo]}");
             else MakeRoute(w, pos, tgt);
