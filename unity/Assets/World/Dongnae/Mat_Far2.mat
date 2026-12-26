@@ -22,10 +22,21 @@ Material:
   m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
-    m_TexEnvs: []
+    m_TexEnvs:
+    - _DetA:
+        m_Texture: {fileID: 2800000, guid: cdf8745731618844789fa8451dc5de46, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _DetB:
+        m_Texture: {fileID: 2800000, guid: b70a09d135e35154eb61d2a7dc67d1ff, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
-    m_Floats: []
+    m_Floats:
+    - _DetStr: 0.8
     m_Colors:
+    - _AvgA: {r: 0.117968224, g: 0.15182467, b: 0.030074105, a: 1}
+    - _AvgB: {r: 0.26327342, g: 0.2591152, b: 0.24990001, a: 1}
     - _Tint: {r: 1, g: 1, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

@@ -727,7 +727,7 @@ public static class MukWorld
         m.enableInstancing = true; EditorUtility.SetDirty(m);
         propMats["gl_" + key] = m; return m;
     }
-    static Texture2D GlTex(string p, bool normal, bool srgb, bool alpha)
+    public static Texture2D GlTex(string p, bool normal, bool srgb, bool alpha)
     {
         var ti = (TextureImporter)AssetImporter.GetAtPath(p);
         if (!ti) { AssetDatabase.ImportAsset(p); ti = (TextureImporter)AssetImporter.GetAtPath(p); }

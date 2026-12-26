@@ -64,11 +64,13 @@ public static class MukRegion
     // ================= 지형 레이어 무게(가까운 지형 칠하기 = 먼 경치 색 = 풀·나무 밀도가 모두 이 함수 하나에서) =================
     public const int NL = 8;   // 0 풀 1 마른 풀밭 2 모래 3 바위 4 흙길 5 포장 6 침식 7 어두운 바위(v0.8c: 큰 산 비탈이 한 색으로 밋밋해서)
     public static readonly string[] LayerNames = { "t_grass", "t_meadow", "t_sand", "t_rock", "t_dirt", "t_pave", "t_erosion", "t_rock2" };
-    static readonly float[] LayerTile = { 7, 13, 8, 12, 5, 4, 9, 23 };
-    // 각 레이어 텍스처의 평균색(sRGB, tools: stylize.py 출력) — 먼 경치 정점 색
+    // v0.13: 색을 단계로 줄인 툰 그림(stylize.py) → 실사 PBR 사진 그대로(원신식 배경). 원본: ambientCG Grass004·Ground037·Rock023, Poly Haven coast_sand_01·gravel_road·patterned_concrete_pavers·dry_riverbed_rock(CC0). 침식만 예전 그림
+    //   파일은 chain이 Assets/Env/Terrain/pbr/<레이어>_d.jpg·_n.jpg로 복사. 타일 = 실제 크기(m)
+    static readonly float[] LayerTile = { 4, 5, 5, 8, 4, 4, 9, 10 };
+    // 각 레이어 텍스처의 평균색(sRGB, 256px로 줄여 잰 값) — 먼 경치 정점 색
     static readonly Color[] LayerAvg = {
-        new Color(0.36f, 0.495f, 0.235f), new Color(0.5f, 0.525f, 0.275f), new Color(0.833f, 0.764f, 0.605f), new Color(0.486f, 0.481f, 0.501f),
-        new Color(0.572f, 0.462f, 0.331f), new Color(0.634f, 0.628f, 0.616f), new Color(0.293f, 0.101f, 0.136f), new Color(0.393f, 0.399f, 0.425f) };
+        new Color(0.378f, 0.426f, 0.19f), new Color(0.598f, 0.576f, 0.343f), new Color(0.509f, 0.448f, 0.358f), new Color(0.55f, 0.546f, 0.537f),
+        new Color(0.475f, 0.346f, 0.249f), new Color(0.529f, 0.487f, 0.427f), new Color(0.291f, 0.101f, 0.136f), new Color(0.402f, 0.335f, 0.289f) };
     static void Over(float[] w, int i, float a) { a = Mathf.Clamp01(a); for (int j = 0; j < NL; j++) w[j] *= 1 - a; w[i] += a; }
     public static void Weights(float x, float z, System.Func<float, float, float> hf, float[] w)
     {
@@ -78,10 +80,12 @@ public static class MukRegion
         float n1 = Fbm(x * 1.9f + 500, z * 1.9f - 200), n2 = Fbm(x * 5f - 77, z * 5f + 31);
         float meadow = SS(-0.08f, 0.22f, n1 + SS(25, 110, h) * 0.3f);
         for (int j = 0; j < NL; j++) w[j] = 0;
+        meadow *= 1 - Mtn(x, z) * 0.9f;   // v0.13: 산 숲 바닥은 짙은 풀(마른 풀밭은 밝아서 장난감처럼 보였음)
         w[0] = 1 - meadow; w[1] = meadow;
         float sand = Mathf.Max((1 - SS(2.4f, 4.4f, h + n2 * 1.5f)) * (1 - SS(100, 160, d)), (1 - SS(18, 30, RiverDist(x, z) + n2 * 6)) * (1 - SS(6, 14, h)));
         Over(w, 2, sand);
-        float rock = Mathf.Max(SS(0.48f, 0.8f, sl + n2 * 0.08f), SS(120, 175, h) * SS(-0.1f, 0.25f, n1 + n2 * 0.5f));
+        float mtn = Mtn(x, z);   // v0.13: 경계 산은 숲(바위·맨땅 원뿔처럼 보였음) — 아주 가파른 곳만 바위
+        float rock = Mathf.Max(SS(0.48f + mtn * 1.2f, 0.8f + mtn * 1.3f, sl + n2 * 0.08f), SS(120, 175, h) * SS(-0.1f, 0.25f, n1 + n2 * 0.5f) * (1 - mtn * 0.85f));
         Over(w, 3, rock);
         { float r2 = SS(-0.1f, 0.25f, Fbm(x * 0.8f + 300, z * 0.8f - 700) + SS(60, 160, h) * 0.2f); float t = w[3] * r2; w[3] -= t; w[7] += t; }   // 바위를 두 색으로 얼룩지게
         Over(w, 4, (1 - SS(2.6f, 4.6f, RoadDist(x, z) + n2 * 1.2f)) * (1 - SS(0.35f, 0.6f, sl)));
@@ -107,7 +111,17 @@ public static class MukRegion
         var w = new float[NL]; Weights(x, z, hf, w);
         Color c = Color.black; for (int j = 0; j < NL; j++) c += LayerAvg[j].linear * w[j];
         if (hf(x, z) < -0.5f) c = Color.Lerp(c, LayerAvg[2].linear, 0.5f);   // 물 밑은 모래빛(바다 셰이더가 덮음)
+        c = Color.Lerp(c, ForestC.linear, Forest(x, z, hf) * 0.85f * Mathf.Max(SS(0f, 48f, Mathf.Max(Mathf.Abs(x), Mathf.Abs(z)) + X0), Mtn(x, z) * 0.6f));   // v0.13: 지역 밖 산은 숲(맨 바위 원뿔처럼 보였음). 지역 안은 가까운 지형과 색을 맞추려고 그대로
         c.a = 1; return c;
+    }
+    public static float Mtn(float x, float z) => SS(520f, 640f, Mathf.Max(-x, z)) * SS(0, 160, Coast(x, z));
+    static readonly Color ForestC = new Color(0.2f, 0.27f, 0.13f);
+    // 숲 정도(0~1): 높은 산비탈. 아주 가파른 곳만 바위로 남김
+    public static float Forest(float x, float z, System.Func<float, float, float> hf)
+    {
+        float h = hf(x, z); float sl = Mathf.Max(Mathf.Abs(hf(x + 4, z) - hf(x - 4, z)), Mathf.Abs(hf(x, z + 4) - hf(x, z - 4))) / 8f;
+        float n = Fbm(x * 0.6f + 41, z * 0.6f - 17);
+        return SS(28f, 70f, h + n * 25f) * (1 - SS(1.0f, 1.6f, sl + n * 0.3f));
     }
     public static float H(float x, float z)
     {
@@ -236,7 +250,7 @@ public static class MukRegion
         var main = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         Lighting();
         Sea();
-        var far = FarChunks();
+        farTreeN = 0; var far = FarChunks(); MukSetup.L($"REGION far trees {farTreeN} (impostor)");
         Skirt();
         var rig = MukWorld.MakeCharacters();
         rig.muk.gameObject.SetActive(false);   // 빙의 상태로 시작(묵영이 몸에 들어가 있음)
@@ -379,13 +393,32 @@ public static class MukRegion
         mCrane = M("Crane", new Color(0.85f, 0.65f, 0.2f));
         mSea = new Material(Shader.Find("Muk/Sea")); mSea.SetTexture("_WaveTex", LoadTex($"{TexDir}/t_wave_n.png", true));
         SaveMat(ref mSea, $"{Dir}/Mat_Sea2.mat");
-        mFar = new Material(Shader.Find("Muk/Far")); SaveMat(ref mFar, $"{Dir}/Mat_Far2.mat");
+        mFar = new Material(Shader.Find("Muk/Far"));
+        {   // v0.13: 먼 산에도 가까운 지형과 같은 풀·바위 무늬
+            var ga = LoadTex($"{TexDir}/pbr/t_grass_d.jpg", false, 2048); var rb = LoadTex($"{TexDir}/pbr/t_rock_d.jpg", false, 2048);
+            if (ga && rb) { mFar.SetTexture("_DetA", ga); mFar.SetTexture("_DetB", rb); mFar.SetColor("_AvgA", LayerAvg[0].linear); mFar.SetColor("_AvgB", LayerAvg[3].linear); }
+            else mFar.SetFloat("_DetStr", 0f);
+        }
+        SaveMat(ref mFar, $"{Dir}/Mat_Far2.mat");
+        {
+            var at = MukWorld.GlTex("Assets/Env/Korean/GlTex/far_trees.png", false, true, true);
+            if (at)
+            {
+                mFarTree = new Material(Shader.Find("Universal Render Pipeline/Lit")) { enableInstancing = true };
+                mFarTree.SetTexture("_BaseMap", at); mFarTree.SetFloat("_Smoothness", 0f); mFarTree.SetFloat("_EnvironmentReflections", 0f); mFarTree.SetFloat("_SpecularHighlights", 0f);
+                mFarTree.EnableKeyword("_SPECULARHIGHLIGHTS_OFF"); mFarTree.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+                mFarTree.SetFloat("_AlphaClip", 1f); mFarTree.SetFloat("_Cutoff", 0.5f); mFarTree.EnableKeyword("_ALPHATEST_ON");
+                mFarTree.SetFloat("_Cull", 0f); mFarTree.SetOverrideTag("RenderType", "TransparentCutout"); mFarTree.renderQueue = (int)RenderQueue.AlphaTest;
+                SaveMat(ref mFarTree, $"{Dir}/Mat_FarTree.mat");
+            }
+            else { mFarTree = null; MukSetup.L("REGION missing far_trees.png"); }
+        }
         mCrystal = AssetDatabase.LoadAssetAtPath<Material>("Assets/Resources/Muk/Toon_Crystal.mat") ?? mRed;
     }
 
     // 지형 레이어(v0.8c): Poly Haven CC0 사진 텍스처를 색 그러데이션으로 다시 칠한 그림(tools_opt\v08c\stylize.py) — Assets/Env/Terrain/t_*.jpg, *_n.png
     const string TexDir = "Assets/Env/Terrain";
-    static Texture2D LoadTex(string p, bool normal)
+    static Texture2D LoadTex(string p, bool normal, int max = 1024)
     {
         var ti = AssetImporter.GetAtPath(p) as TextureImporter;
         if (ti != null)
@@ -393,7 +426,7 @@ public static class MukRegion
             bool dirty = false;
             var want = normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
             if (ti.textureType != want) { ti.textureType = want; dirty = true; }
-            if (ti.maxTextureSize != 1024) { ti.maxTextureSize = 1024; dirty = true; }
+            if (ti.maxTextureSize != max) { ti.maxTextureSize = max; dirty = true; }
             if (ti.anisoLevel != 4) { ti.anisoLevel = 4; dirty = true; }
             if (dirty) ti.SaveAndReimport();
         }
@@ -410,8 +443,11 @@ public static class MukRegion
             string lp = $"{Dir}/Terrain/{n}.terrainlayer";
             var l = AssetDatabase.LoadAssetAtPath<TerrainLayer>(lp);
             if (!l) { l = new TerrainLayer(); AssetDatabase.CreateAsset(l, lp); }
-            l.diffuseTexture = LoadTex($"{TexDir}/{n}.jpg", false);
-            l.normalMapTexture = LoadTex($"{TexDir}/{n}_n.png", true); l.normalScale = 1f;
+            bool pbr = File.Exists($"{TexDir}/pbr/{n}_d.jpg");
+            l.diffuseTexture = pbr ? LoadTex($"{TexDir}/pbr/{n}_d.jpg", false, 2048) : LoadTex($"{TexDir}/{n}.jpg", false);
+            l.normalMapTexture = pbr ? LoadTex($"{TexDir}/pbr/{n}_n.jpg", true, 2048) : LoadTex($"{TexDir}/{n}_n.png", true); l.normalScale = 1f;
+            if (!pbr) MukSetup.L("REGION terrain layer stylized " + n);
+            l.diffuseRemapMin = Vector4.zero; l.diffuseRemapMax = n == "t_dirt" ? new Vector4(0.84f, 0.84f, 0.9f, 1f) : Vector4.one;   // v0.13: 흙길이 해 질 녘 빛에 너무 빨갛게 보여 덜 붉게
             l.tileSize = new Vector2(LayerTile[i], LayerTile[i]); l.smoothness = 0; l.metallic = 0;
             EditorUtility.SetDirty(l);
             layers[i] = l;
@@ -597,22 +633,23 @@ public static class MukRegion
                 Weights(x, z, H, w);
                 if (w[2] > 0.4f || w[4] > 0.15f || w[5] > 0.1f) continue;        // 모래·길·포장 위엔 없음
                 float slope = Mathf.Max(Mathf.Abs(H(x + 2, z) - H(x - 2, z)), Mathf.Abs(H(x, z + 2) - H(x, z - 2))) / 4f;
-                if (slope > 0.75f) continue;
+                float mtn = Mtn(x, z);
+                if (slope > 0.75f + mtn * 1.3f) continue;
                 var p = new Vector2(x, z);
                 if (Vector2.Distance(p, BaseC) < 105 || RiverDist(x, z) < 26 || RoadDist(x, z) < 7) continue;
                 float forest = SS(0.02f, 0.3f, Fbm(x * 1.4f + 900, z * 1.4f + 400));
                 float coast = Coast(x, z);
                 float ero = w[6];
                 if (ero > 0.3f) { if (Rn() < 0.06f && !Blocked(x, z, 2)) Put(6, x, z, 0.8f + Rn() * 0.5f); continue; }
-                float pTree = forest * 0.55f + (coast < 220 ? 0.12f : 0.03f) + SS(30, 120, h) * 0.12f;
-                pTree *= (1 - (w[3] + w[7]) * 0.8f) * (1 - SS(0.45f, 0.75f, slope));
+                float pTree = forest * 0.55f + (coast < 220 ? 0.12f : 0.03f) + SS(30, 120, h) * 0.12f + mtn * 0.65f;
+                pTree *= (1 - (w[3] + w[7]) * 0.8f) * (1 - SS(0.45f + mtn * 1.2f, 0.75f + mtn * 1.3f, slope));
                 float rnd = Rn();
                 if (rnd < pTree)
                 {
                     if (Blocked(x, z, 3) || Near(x, z, 2.5f)) continue;
                     bool pineZone = coast < 260 || h > 40 || Fbm(x * 0.8f, z * 0.8f) > 0.12f;   // 해안·산은 소나무, 평지는 활엽수 섞임
                     int kind = pineZone ? (Rn() < 0.8f ? (Rn() < 0.5f ? 0 : 1) : (Rn() < 0.5f ? 2 : 3)) : (Rn() < 0.75f ? (Rn() < 0.5f ? 2 : 3) : (Rn() < 0.5f ? 0 : 1));
-                    Put(kind, x, z, 0.75f + Rn() * 0.5f);
+                    Put(kind, x, z, (0.75f + Rn() * 0.5f) * (1 + mtn * 0.55f));   // 산 숲은 조금 큰 나무로 수관이 이어지게
                 }
                 else if (rnd < pTree + 0.07f + forest * 0.15f)
                 {
@@ -1332,35 +1369,53 @@ public static class MukRegion
                 for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) { v[j * N + i] = new Vector3(i * step, H(x0 + i * step, z0 + j * step) - 0.3f, j * step); cl[j * N + i] = FarColor(x0 + i * step, z0 + j * step, H); }
                 for (int j = 0; j < N - 1; j++) for (int i = 0; i < N - 1; i++) { int a = j * N + i; t.AddRange(new[] { a, a + N, a + 1, a + 1, a + N, a + N + 1 }); }
                 var m = new Mesh { name = $"far_{tx}_{tz}" }; m.vertices = v; m.colors = cl; m.triangles = t.ToArray(); m.RecalculateNormals();
-                // v0.8c: 먼 나무(팔면체 덩어리) — 칸을 불러오기 전에도 숲이 보이게. 칸이 들어오면 이 조각과 함께 숨음
-                if (farTrees.TryGetValue(tz * NX + tx, out var trees) && trees.Count > 0)
-                {
-                    var vl = new List<Vector3>(v); var nl = new List<Vector3>(m.normals); var cll = new List<Color>(cl);
-                    var pineC = new Color(0.13f, 0.26f, 0.15f).linear; var broadC = new Color(0.3f, 0.44f, 0.17f).linear;
-                    foreach (var tr in trees)
-                    {
-                        float sc = Mathf.Abs(tr.w); bool pine = tr.w > 0;
-                        var c = new Vector3(tr.x - x0, tr.y + (pine ? 6.4f : 5.2f) * sc, tr.z - z0);
-                        float rx = (pine ? 2.8f : 3.4f) * sc, ry = (pine ? 1.3f : 2.6f) * sc;
-                        float a0 = (tr.x * 0.37f + tr.z * 0.11f) % 1.57f;
-                        int b0 = vl.Count;
-                        var pts = new[] { c + Vector3.up * ry, c - Vector3.up * ry * 0.7f,
-                            c + new Vector3(Mathf.Cos(a0), 0, Mathf.Sin(a0)) * rx, c + new Vector3(-Mathf.Sin(a0), 0, Mathf.Cos(a0)) * rx,
-                            c - new Vector3(Mathf.Cos(a0), 0, Mathf.Sin(a0)) * rx, c - new Vector3(-Mathf.Sin(a0), 0, Mathf.Cos(a0)) * rx };
-                        foreach (var p0 in pts) { vl.Add(p0); nl.Add(((p0 - c).normalized + Vector3.up * 0.6f).normalized); cll.Add(pine ? pineC : broadC); }
-                        for (int q = 0; q < 4; q++) { int e0 = b0 + 2 + q, e1 = b0 + 2 + (q + 1) % 4; t.AddRange(new[] { b0, e1, e0, b0 + 1, e0, e1 }); }
-                    }
-                    m.Clear(); m.indexFormat = vl.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
-                    m.SetVertices(vl); m.SetNormals(nl); m.SetColors(cll); m.SetTriangles(t, 0);
-                }
                 m.RecalculateBounds();
                 string p = $"{Dir}/Far/far_{tx}_{tz}.asset"; AssetDatabase.DeleteAsset(p); AssetDatabase.CreateAsset(m, p);
                 var go = new GameObject($"Far_{tx}_{tz}"); go.transform.SetParent(root, false); go.transform.position = new Vector3(x0, 0, z0);
                 go.AddComponent<MeshFilter>().sharedMesh = m; var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = mFar; mr.shadowCastingMode = ShadowCastingMode.Off;
                 go.isStatic = true;
+                // v0.13: 먼 나무 = 교차 판 2장 임포스터(잎 카드 나무를 옆에서 찍은 그림). 예전 팔면체 덩어리는 "둥글기만 해서 짜친다"
+                if (farTrees.TryGetValue(tz * NX + tx, out var trees) && trees.Count > 0 && mFarTree)
+                {
+                    var tg = new GameObject("FarTrees"); tg.transform.SetParent(go.transform, false);
+                    var tm = FarTreeMesh(trees, new Vector3(x0, 0, z0)); tm.name = $"fartree_{tx}_{tz}";
+                    string tp = $"{Dir}/Far/fartree_{tx}_{tz}.asset"; AssetDatabase.DeleteAsset(tp); AssetDatabase.CreateAsset(tm, tp);
+                    tg.AddComponent<MeshFilter>().sharedMesh = tm; var tr2 = tg.AddComponent<MeshRenderer>(); tr2.sharedMaterial = mFarTree; tr2.shadowCastingMode = ShadowCastingMode.Off; tg.isStatic = true;
+                    farTreeN += trees.Count;
+                }
                 res[tz * NX + tx] = go;
             }
         return res;
+    }
+
+    // 임포스터 아틀라스(tools_opt/v13/render_impostors.py): 4칸 = veg_tree_0,1,2,3, 칸 한 변(m) = ImpFrame
+    static readonly float[] ImpFrame = { 9.96f, 8.08f, 12.37f, 5.49f };
+    static Material mFarTree; static int farTreeN;
+    static Mesh FarTreeMesh(List<Vector4> trees, Vector3 o)
+    {
+        var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();
+        foreach (var tr in trees)
+        {
+            float sc = Mathf.Abs(tr.w); bool tall = tr.w > 0;
+            int hsh = Mathf.Abs((int)(tr.x * 7.31f) ^ (int)(tr.z * 3.17f));
+            int k = tall ? (hsh % 2 == 0 ? 2 : 0) : (hsh % 2 == 0 ? 1 : 3);   // 키 큰 자리(예전 소나무) = 12m·10m 나무, 활엽수 자리 = 8m·5.5m
+            float f = ImpFrame[k] * sc * 0.95f, hw = f * 0.5f;
+            var b = new Vector3(tr.x, tr.y - 0.25f, tr.z) - o;
+            float a0 = (tr.x * 0.37f + tr.z * 0.11f) % 3.14f;
+            for (int q = 0; q < 2; q++)
+            {
+                float a = a0 + q * 1.5708f; var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * hw; var fn = new Vector3(-Mathf.Sin(a), 0, Mathf.Cos(a));
+                var nn = (Vector3.up + fn * 0.25f).normalized;   // 위를 보는 노멀: 판 방향과 상관없이 비슷한 밝기
+                int i0 = v.Count;
+                v.Add(b - d); v.Add(b + d); v.Add(b + d + Vector3.up * f); v.Add(b - d + Vector3.up * f);
+                for (int z = 0; z < 4; z++) n.Add(nn);
+                float u0 = k * 0.25f + 0.002f, u1 = (k + 1) * 0.25f - 0.002f;
+                uv.Add(new Vector2(u0, 0)); uv.Add(new Vector2(u1, 0)); uv.Add(new Vector2(u1, 1)); uv.Add(new Vector2(u0, 1));
+                t.AddRange(new[] { i0, i0 + 2, i0 + 1, i0, i0 + 3, i0 + 2 });
+            }
+        }
+        var m = new Mesh { indexFormat = v.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
+        m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); m.SetTriangles(t, 0); m.RecalculateBounds(); return m;
     }
 
     // v0.8b: 지역 바깥 둘레(가장자리가 낭떠러지 벽처럼 보이던 문제) — 산맥·해안선을 2km 바깥까지 이어 붙인 낮은 해상도 메시, 늘 켜 둠
@@ -1370,6 +1425,7 @@ public static class MukRegion
         float ridge = Mathf.Abs(Fbm(x * 0.45f + 900, z * 0.45f - 300));          // 0~0.9, 능선 모양
         return H(x, z) + SS(768, 1300, m) * SS(0, 60, Coast(x, z)) * SS(20, 90, RiverDist(x, z)) * (40f + 260f * ridge);   // 강 골짜기는 산이 막지 않게
     }
+    static float Hash01(float a, float b) { float h = Mathf.Sin(a * 12.9898f + b * 78.233f) * 43758.5453f; return h - Mathf.Floor(h); }
     static void Skirt()
     {
         const float S = 16f; const int R = 174;   // 16m 간격(768이 16의 배수라 경계에 정점이 맞음; 48m였을 땐 경계에서 틈이 보임), ±2784m
@@ -1388,6 +1444,24 @@ public static class MukRegion
         string p = $"{Dir}/Far/skirt.asset"; AssetDatabase.DeleteAsset(p); AssetDatabase.CreateAsset(mesh, p);
         var go = new GameObject("FarSkirt"); go.AddComponent<MeshFilter>().sharedMesh = mesh;
         var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = mFar; mr.shadowCastingMode = ShadowCastingMode.Off; go.isStatic = true;
+        // v0.13: 바깥 산의 숲 — 지역 밖 900m 띠에 임포스터 나무(늘 켜 둠)
+        if (mFarTree)
+        {
+            var tl = new List<Vector4>(); const float G = 21f;
+            for (float gz = Z0 - 900; gz < -Z0 + 900; gz += G) for (float gx = X0 - 900; gx < -X0 + 900; gx += G)
+                {
+                    float jx = gx + (Hash01(gx, gz) - 0.5f) * G * 0.9f, jz = gz + (Hash01(gz + 7, gx - 3) - 0.5f) * G * 0.9f;
+                    if (Inside(jx, jz)) continue;
+                    float f = Forest(jx, jz, HOuter); if (f < 0.35f || Hash01(jx * 0.7f, jz * 1.3f) > f * 0.9f) continue;
+                    float sc = 1.1f + Hash01(jz, jx) * 0.6f;
+                    tl.Add(new Vector4(jx, HOuter(jx, jz) - 0.6f, jz, Hash01(jx + 5, jz) > 0.45f ? sc : -sc));
+                }
+            var tm = FarTreeMesh(tl, Vector3.zero); tm.name = "skirt_trees";
+            string tp = $"{Dir}/Far/skirt_trees.asset"; AssetDatabase.DeleteAsset(tp); AssetDatabase.CreateAsset(tm, tp);
+            var tg = new GameObject("FarSkirtTrees"); tg.AddComponent<MeshFilter>().sharedMesh = tm;
+            var tr = tg.AddComponent<MeshRenderer>(); tr.sharedMaterial = mFarTree; tr.shadowCastingMode = ShadowCastingMode.Off; tg.isStatic = true;
+            MukSetup.L($"REGION skirt trees {tl.Count}");
+        }
     }
 
     static void Volume()
