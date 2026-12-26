@@ -719,7 +719,14 @@ public static class MukWorld
         // 풀은 땅빛에 맞게 조금 밝고 따뜻하게(첫 화면에서 푸르스름하고 어두웠음)
         var tint = key.Contains("grass") ? new Color(1.08f, 1.08f, 0.9f) : Color.white;
         m = LitMat($"Assets/Materials/Gl/{key}.mat", bc, nr, ms, tint, ms ? 1f : 0.2f, ms ? 1f : 0f);
-        if (clip)
+        var fol = clip ? Shader.Find("Muk/Foliage") : null;
+        if (fol)
+        {   // v0.14: 잎·풀은 바람에 흔들리는 Muk/Foliage(정점 색 R = 흔들림 무게). 풀은 짧고 빠르게, 잎은 크고 느리게
+            m.shader = fol; m.SetTexture("_BaseMap", bc); if (nr) m.SetTexture("_BumpMap", nr); m.SetColor("_BaseColor", tint); m.SetFloat("_Cutoff", 0.5f);
+            bool g = key.Contains("grass"); m.SetFloat("_WindAmp", g ? 0.07f : 0.13f); m.SetFloat("_WindFreq", g ? 2.1f : 1.3f); m.SetFloat("_Trans", 0.3f);
+            m.doubleSidedGI = true; m.renderQueue = (int)RenderQueue.AlphaTest;
+        }
+        else if (clip)
         {
             m.SetFloat("_AlphaClip", 1f); m.SetFloat("_Cutoff", 0.5f); m.EnableKeyword("_ALPHATEST_ON");
             m.SetFloat("_Cull", 0f); m.doubleSidedGI = true; m.SetOverrideTag("RenderType", "TransparentCutout"); m.renderQueue = (int)RenderQueue.AlphaTest;

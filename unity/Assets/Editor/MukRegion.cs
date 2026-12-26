@@ -64,13 +64,13 @@ public static class MukRegion
     // ================= 지형 레이어 무게(가까운 지형 칠하기 = 먼 경치 색 = 풀·나무 밀도가 모두 이 함수 하나에서) =================
     public const int NL = 8;   // 0 풀 1 마른 풀밭 2 모래 3 바위 4 흙길 5 포장 6 침식 7 어두운 바위(v0.8c: 큰 산 비탈이 한 색으로 밋밋해서)
     public static readonly string[] LayerNames = { "t_grass", "t_meadow", "t_sand", "t_rock", "t_dirt", "t_pave", "t_erosion", "t_rock2" };
-    // v0.13: 색을 단계로 줄인 툰 그림(stylize.py) → 실사 PBR 사진 그대로(원신식 배경). 원본: ambientCG Grass004·Ground037·Rock023, Poly Haven coast_sand_01·gravel_road·patterned_concrete_pavers·dry_riverbed_rock(CC0). 침식만 예전 그림
+    // v0.13: 색을 단계로 줄인 툰 그림(stylize.py) → 실사 PBR 사진 그대로(원신식 배경). 원본: ambientCG Grass004·Ground037·Rock023, Poly Haven coast_sand_01·patterned_concrete_pavers(CC0), v0.14: 흙길 = gravel_road 채도 45%(원본은 해 질 녘에 너무 빨갰고, Ground054는 모래 언덕 무늬라 해변처럼 보였음)·검은 바위 Rock030(분홍빛이던 dry_riverbed_rock). 침식만 예전 그림
     //   파일은 chain이 Assets/Env/Terrain/pbr/<레이어>_d.jpg·_n.jpg로 복사. 타일 = 실제 크기(m)
     static readonly float[] LayerTile = { 4, 5, 5, 8, 4, 4, 9, 10 };
     // 각 레이어 텍스처의 평균색(sRGB, 256px로 줄여 잰 값) — 먼 경치 정점 색
     static readonly Color[] LayerAvg = {
         new Color(0.378f, 0.426f, 0.19f), new Color(0.598f, 0.576f, 0.343f), new Color(0.509f, 0.448f, 0.358f), new Color(0.55f, 0.546f, 0.537f),
-        new Color(0.475f, 0.346f, 0.249f), new Color(0.529f, 0.487f, 0.427f), new Color(0.291f, 0.101f, 0.136f), new Color(0.402f, 0.335f, 0.289f) };
+        new Color(0.451f, 0.381f, 0.318f), new Color(0.529f, 0.487f, 0.427f), new Color(0.291f, 0.101f, 0.136f), new Color(0.311f, 0.301f, 0.273f) };
     static void Over(float[] w, int i, float a) { a = Mathf.Clamp01(a); for (int j = 0; j < NL; j++) w[j] *= 1 - a; w[i] += a; }
     public static void Weights(float x, float z, System.Func<float, float, float> hf, float[] w)
     {
@@ -121,7 +121,7 @@ public static class MukRegion
     {
         float h = hf(x, z); float sl = Mathf.Max(Mathf.Abs(hf(x + 4, z) - hf(x - 4, z)), Mathf.Abs(hf(x, z + 4) - hf(x, z - 4))) / 8f;
         float n = Fbm(x * 0.6f + 41, z * 0.6f - 17);
-        return SS(28f, 70f, h + n * 25f) * (1 - SS(1.0f, 1.6f, sl + n * 0.3f));
+        return SS(28f, 70f, h + n * 25f) * (1 - SS(1.7f, 2.6f, sl + n * 0.3f));   // v0.14: 가파른 비탈이 바위+안개로 분홍빛 → 거의 다 숲
     }
     public static float H(float x, float z)
     {
@@ -447,7 +447,7 @@ public static class MukRegion
             l.diffuseTexture = pbr ? LoadTex($"{TexDir}/pbr/{n}_d.jpg", false, 2048) : LoadTex($"{TexDir}/{n}.jpg", false);
             l.normalMapTexture = pbr ? LoadTex($"{TexDir}/pbr/{n}_n.jpg", true, 2048) : LoadTex($"{TexDir}/{n}_n.png", true); l.normalScale = 1f;
             if (!pbr) MukSetup.L("REGION terrain layer stylized " + n);
-            l.diffuseRemapMin = Vector4.zero; l.diffuseRemapMax = n == "t_dirt" ? new Vector4(0.84f, 0.84f, 0.9f, 1f) : Vector4.one;   // v0.13: 흙길이 해 질 녘 빛에 너무 빨갛게 보여 덜 붉게
+            l.diffuseRemapMin = Vector4.zero; l.diffuseRemapMax = Vector4.one;
             l.tileSize = new Vector2(LayerTile[i], LayerTile[i]); l.smoothness = 0; l.metallic = 0;
             EditorUtility.SetDirty(l);
             layers[i] = l;

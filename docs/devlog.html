@@ -296,8 +296,20 @@
 <p>아직: 산 사이 강 골짜기 쪽 비탈은 바위가 안개에 분홍빛, 산복도로 마을 언덕은 계단 모양 맨땅, 옥상은 단색, 나무·풀 바람 흔들림 없음.</p>
 </div>
 
+<div class="ver"><div class="date">12/26 밤</div><h3>v0.14 — 바람에 흔들리는 나무·풀, 흙길·비탈 색</h3>
+<figure class=""><img loading="lazy" src="img/v14_wind.gif" alt="바람"><figcaption>같은 자리를 몇 초 사이로 두 번 찍은 것: 풀과 잎이 바람에 움직임</figcaption></figure>
+<div class="grid g2"><figure class=""><img loading="lazy" src="img/v14_compare2.jpg" alt="들판"><figcaption>들판: 붉던 흙길 → 회갈색, 풀 뒷면까지 고르게 밝음</figcaption></figure><figure class=""><img loading="lazy" src="img/v14_compare.jpg" alt="산"><figcaption>북쪽 산: 가운데 분홍빛 비탈이 숲으로</figcaption></figure></div>
+<p>v0.13에서 스스로 꼽은 아쉬운 점을 고침. 사용자: "그냥 계속 업데이트해, 네가 생각하기에 아쉬운 부분들."</p>
+<table><tr><th>항목</th><th>내용</th></tr>
+<tr><td>바람</td><td>잎·풀 전용 셰이더 <code>Muk/Foliage</code>: 두 사인을 겹친 흔들림 × 느린 돌풍 + 잎 떨림. 흔들림 무게는 Blender에서 정점 색으로 구움(줄기·풀 뿌리 0, 잎·풀 끝 1) — 길가 나무처럼 정적 배칭으로 물체 좌표가 사라져도 남게. 그림자·깊이·노멀(SSAO) 패스도 같이 흔들려 그림자가 따라 움직임</td></tr>
+<tr><td>흙길</td><td>Poly Haven gravel_road가 해 질 녘 빛에 붉은 벽돌색 → 채도를 45%로 낮춘 회갈색. (ambientCG Ground054도 써 봤는데 모래 언덕 무늬라 해변 같아서 뺌)</td></tr>
+<tr><td>비탈</td><td>지역 밖 가파른 산비탈이 바위 + 분홍 안개로 분홍빛 → 숲으로 덮는 기울기 한계를 올림(바깥 숲 5,091 → 5,454그루), 검은 바위는 회색 Rock030(ambientCG)</td></tr></table>
+<p><b>검사</b> — 같은 자리를 두 번 찍어 차이를 봄(움직인 곳이 풀·잎뿐인지). 프롤로그 1분 52초, 의뢰 봇 1부 처음→끝 518초, 월드 순회 19구간 502초 — 모두 쓰러짐 0, 프레임 128~144(바람 셰이더로 느려지지 않음). 빌드 747MB.</p>
+<p>아직: 산복도로 마을 언덕은 계단 모양 맨땅, 밤 가로등 빛은 잎에 안 비침(주광만 계산).</p>
+</div>
+
 <h2><span class="k">NEXT</span>다음에 할 것</h2>
-<ul class="clean"><li>같은 PBR 방식으로 부산항·해운대·산복도로(언덕 마을), 옥상 재질</li><li>나무·풀 바람 흔들림</li><li>벽 덩굴·쓰레기·간판 조명(밤)</li><li>사용자 플레이 피드백</li><li>2부 준비</li></ul>
+<ul class="clean"><li>같은 PBR 방식으로 부산항·해운대·산복도로(언덕 마을), 옥상 재질</li><li>벽 덩굴·쓰레기·간판 조명(밤)</li><li>사용자 플레이 피드백</li><li>2부 준비</li></ul>
 </div>
 <footer>묵영(墨影) 개발 기록 · 만들어 보고 있는 중인 개인 프로젝트예요 · 최종 갱신 <!--UPDATED-->2026-12-26 · <a href="https://github.com/jasmis1229/mukyoung">저장소</a></footer>
 </body></html>
