@@ -88,6 +88,12 @@ public static class MukRegion
         float rock = Mathf.Max(SS(0.48f + mtn * 1.2f, 0.8f + mtn * 1.3f, sl + n2 * 0.08f), SS(120, 175, h) * SS(-0.1f, 0.25f, n1 + n2 * 0.5f) * (1 - mtn * 0.85f));
         Over(w, 3, rock);
         { float r2 = SS(-0.1f, 0.25f, Fbm(x * 0.8f + 300, z * 0.8f - 700) + SS(60, 160, h) * 0.2f); float t = w[3] * r2; w[3] -= t; w[7] += t; }   // 바위를 두 색으로 얼룩지게
+        {   // v0.14c: 산복도로 언덕 계단(6m) — 비탈면은 돌 축대(검은 바위), 평평한 단은 풀밭·마른 풀(맨땅 줄무늬처럼 보였음)
+            float vil = 1 - SS(250f, 340f, Vector2.Distance(p, VillageC));
+            float riser = SS(0.3f, 0.55f, sl) * vil;
+            Over(w, 1, vil * (1 - riser) * SS(-0.15f, 0.25f, n1 + n2 * 0.4f) * 0.7f);
+            Over(w, 7, riser * 0.92f);
+        }
         Over(w, 4, (1 - SS(2.6f, 4.6f, RoadDist(x, z) + n2 * 1.2f)) * (1 - SS(0.35f, 0.6f, sl)));
         float port = SS(-610, -585, x) * (1 - SS(-55, -35, x)) * (1 - SS(-245, -228, z)) * SS(2.0f, 3.0f, h);
         Over(w, 5, Mathf.Max(1 - SS(60, 68, Vector2.Distance(p, BaseC)), port));   // v0.8c: 기지 포장은 광장(60m)까지, 벽 안쪽 띠는 풀밭
@@ -788,6 +794,10 @@ public static class MukRegion
         }
     }
     // v0.12 차: 있는 모델만(키트 파일이 없으면 v0.11 상자 차). n, 높이, 길이
+    // v0.14h 산복도로 집 키트(house_manifest.json): 이름, 폭, 깊이, 높이(물탱크 포함)
+    static readonly (string n, float w, float d, float h)[] HouseKit = {
+        ("kr_sgh_0", 6f, 7.5f, 10.45f), ("kr_sgh_1", 8f, 8.5f, 8f), ("kr_sgh_2", 6f, 6.5f, 10.9f), ("kr_sgh_3", 9f, 6.5f, 7.55f), ("kr_sgh_4", 6f, 6.5f, 8f), ("kr_sgh_5", 8f, 8.5f, 10.45f),
+        ("kr_sgh_6", 6f, 7.5f, 10.45f), ("kr_sgh_7", 8f, 7.5f, 10.9f), ("kr_sgh_8", 8f, 8.5f, 10.9f), ("kr_sgh_9", 9f, 8.5f, 9.3f), ("kr_sgh_10", 8f, 7.5f, 8f), ("kr_sgh_11", 7f, 8.5f, 10.45f) };
     static string lastCar = "";
     static (string n, float h, float len)[] Cars => new[] { ("tp_car_hatch", 1.5f, 3.6f), ("tp_truck", 2.1f, 4.1f), ("ph_covered_car", 1.41f, 4.4f), ("tp_car_hatch", 1.5f, 3.6f), ("tp_truck", 2.1f, 4.1f) }
         .Where(c => File.Exists($"{MukWorld.Env}/Korean/{c.Item1}.glb")).DefaultIfEmpty(("kr_st_car_0", 1.45f, 4.6f)).ToArray();
@@ -1254,17 +1264,33 @@ public static class MukRegion
             AddProp("Crane", "kr_crane", x, z, 34f, new Vector3(18, 0, 8), 180f, 0.3f, false);   // 붐이 바다(남쪽)로
         }
         // 산복도로 마을: 남북 큰 길(x=-430) 양옆 계단식 집
-        for (int k = 0; k < 70; k++)
+        // v0.14h: Tripo 집 3종 무작위 70채(툰 재질·같은 모양 반복) → PBR 집 키트 12종(tools_opt/v14/build_house_v14.py) 촘촘히 240채(150채는 듬성해 보였음)
+        //   언덕 아래(바깥)를 보고, 서로 8.5m 이상 띄움. 모르는 키트가 없으면(파일이 없으면) 예전 Tripo 집
+        var houses = new List<Vector2>();
+        bool kitH = Has("kr_sgh_0");
+        for (int k = 0, tries = 0; k < (kitH ? 240 : 70) && tries < 4000; tries++)
         {
-            float a = R() * Mathf.PI * 2, r = 30 + R() * 200;
+            float a = R() * Mathf.PI * 2, r = 28 + Mathf.Sqrt(R()) * 205;
             float x = VillageC.x + Mathf.Cos(a) * r, z = VillageC.y + Mathf.Sin(a) * r;
             if (Mathf.Abs(x - VillageC.x) < 18) continue;   // 큰 길
-            // v0.8c: Tripo 집 3종(파랑 2층·크림 단층·분홍 3층), 언덕 아래(마을 바깥쪽)를 바라봄
-            int kind = (int)(R() * 3); float face = Mathf.Atan2(x - VillageC.x, z - VillageC.y) * Mathf.Rad2Deg + (R() - 0.5f) * 30f;
+            // v0.15: 집이 길을 막지 않게 — 모든 길에서 9m, 마을 가운데에서 동쪽 침식 구역으로 내려가는 길목에서 10m (240채 첫 판에서 순회 봇이 (-332,315)에 130초 갇힘)
+            if (kitH && (RoadDist(x, z) < 9f || SegDist(new Vector2(x, z), new Vector2(-430, 255), new Vector2(-80, 485)) < 10f)) continue;
+            float face = Mathf.Atan2(x - VillageC.x, z - VillageC.y) * Mathf.Rad2Deg + (R() - 0.5f) * 20f;
+            if (kitH)
+            {
+                bool near = false; foreach (var q in houses) if ((q - new Vector2(x, z)).sqrMagnitude < 72f) { near = true; break; }
+                if (near) continue;
+                var hk = HouseKit[(int)(R() * HouseKit.Length) % HouseKit.Length];
+                AddProp("House", hk.n, x, z, hk.h, new Vector3(hk.w, 0, hk.d), face, 0.2f);
+                houses.Add(new Vector2(x, z)); k++; continue;
+            }
+            int kind = (int)(R() * 3);
             if (kind == 0) AddProp("House", "kr_house_a", x, z, 7.5f + R(), new Vector3(8, 0, 7), face, 0.4f);
             else if (kind == 1) AddProp("House", "kr_house_b", x, z, 5.5f + R() * 0.8f, new Vector3(8, 0, 6), face, 0.4f);
             else AddProp("House", "kr_house_c", x, z, 10f + R() * 1.5f, new Vector3(5, 0, 5), face, 0.4f);
+            k++;
         }
+        MukSetup.L($"REGION village houses {(kitH ? houses.Count : 70)} kit={kitH}");
         // 프롤로그 소품 재사용: 전봇대(길가), 포장마차(해변 입구), 스쿠터·쓰레기통(마을 큰길)
         foreach (var rd in Roads)
             for (int i = 0; i + 1 < rd.Length; i++)
